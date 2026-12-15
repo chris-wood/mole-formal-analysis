@@ -1,0 +1,292 @@
+maude tool: 'maude'
+ checking version: WARNING:
+
+ 'maude --version' returned unsupported version '3.5.1'
+ Please install one of the following versions of Maude: 2.7.1, 3.0, 3.1, 3.2.1, 3.2.2, 3.3, 3.3.1, 3.4, 3.5
+
+Detailed results from testing 'maude'
+ command: maude --version
+ stdin:   
+ stdout:  3.5.1
+
+ stderr:  
+ checking installation: OK.
+[Theory MOLE_Privacy] Theory loaded
+[Theory MOLE_Privacy] Theory translated
+[Theory MOLE_Privacy] Derivation checks started
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+[Theory MOLE_Privacy] Derivation checks ended
+[Theory MOLE_Privacy] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Step 2 (Max 5)
+[Saturating Sources] Step 3 (Max 5)
+[Saturating Sources] Done
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Step 2 (Max 5)
+[Saturating Sources] Step 3 (Max 5)
+[Saturating Sources] Done
+theory MOLE_Privacy begin
+
+// Function signature and definition of the equational theory E
+
+functions: bcom/2, bmac/4, com/3, cred/4, fst/1, h/1, mem/2, ok/0,
+           pair/2, pk/1, prf/3, s0/0, s1/0, sign/2, snd/1, true/0, verIss/3,
+           verPres/6, verRed/6, verify/3, zkIss/3, zkPres/4, zkRed/7
+equations:
+    fst(<x.1, x.2>) = x.1,
+    snd(<x.1, x.2>) = x.2,
+    verIss(zkIss(k, ci, r), com(k, ci, r), ci) = true,
+    verPres(zkPres(k, cred(k, ok, ctx, sk), cs, bn), sk, k, ctx, cs, bn)
+  = true,
+    verRed(zkRed(k, r, sign(com(k, ci, r), sk), mem(pk(sk), S), cr, x, d), S,
+           prf(k, cr, x), ci, cr, d)
+  = true,
+    verify(sign(m, sk), m, pk(sk)) = true
+
+
+
+
+
+
+
+restriction InSet [right]:
+  "∀ a p1 p2 #i. (InSet( a, p1, p2 ) @ #i) ⇒ ((a = p1) ∨ (a = p2))"
+  // safety formula
+
+restriction InSet [left]:
+  "∀ a p1 p2 #i. (InSet( a, p1, p2 ) @ #i) ⇒ ((a = p1) ∨ (a = p2))"
+  // safety formula
+
+rule (modulo E) Anchor_Setup:
+   [ Fr( ~skA ) ] --> [ !AnchorPk( $A, pk(~skA) ), Out( ~skA ) ]
+
+rule (modulo E) Moderator_Setup:
+   [ Fr( ~skM ) ] --> [ !ModSk( $M, ~skM ), Out( ~skM ) ]
+
+rule (modulo E) Moderator_Config:
+   [ !ModSk( M, skM ), !AnchorPk( A1, p1 ), !AnchorPk( A2, p2 ) ]
+  -->
+   [ !Config( M, p1, p2 ) ]
+
+rule (modulo E) CtxRed:
+   [ ] --> [ !CtxRed( $M, 'MOLE-EC-IHAT-ctx_red-v1', s0 ) ]
+
+rule (modulo E) ModeratorPair:
+   [ Fr( ~m1 ), Fr( ~m2 ), !AnchorPk( A1, p1 ), !AnchorPk( A2, p2 ) ]
+  -->
+   [
+   !ModPair( ~m1, ~m2, 'MOLE-EC-IHAT-ctx_red-v1', 'MOLE-EC-IHAT-ctx_red-v1',
+             p1, p2
+   ),
+   Out( <~m1, ~m2> )
+   ]
+
+rule (modulo E) Client_GrantRequest:
+   [ Fr( ~K ), Fr( ~r ), !AnchorPk( A, pkA ) ]
+  -->
+   [
+   GrantPending( $C, pkA, ~K, ~r ),
+   Out( <A, com(~K, 'ctxiss', ~r), zkIss(~K, 'ctxiss', ~r)> )
+   ]
+
+rule (modulo E) Client_GrantFinalize:
+   [ GrantPending( C, pk(skA), K, r ), In( sign(com(K, 'ctxiss', r), skA) )
+   ]
+  -->
+   [ Endorsement( C, pk(skA), K, r, sign(com(K, 'ctxiss', r), skA) ) ]
+
+rule (modulo E) Redeem_CrossModerator:
+   [
+   Endorsement( C1, pa, K1, r1, sg1 ), Endorsement( C2, pb, K2, r2, sg2 ),
+   !ModPair( M1, M2, c1, c2, p1, p2 ), Fr( ~kc1 ), Fr( ~rb1 ), Fr( ~kc2 ),
+   Fr( ~rb2 ), Fr( ~kc3 ), Fr( ~rb3 ), Fr( ~kc4 ), Fr( ~rb4 )
+   ]
+  --[ InSet( pa, p1, p2 ), InSet( pb, p1, p2 ) ]->
+   [
+   Out( <M1, prf(K1, c1, s0), 
+         zkRed(K1, r1, sg1, mem(pa, <p1, p2>), c1, s0,
+               h(<'redeem-issue', M1, bcom(~kc1, ~rb1)>)), 
+         bcom(~kc1, ~rb1)>
+   ),
+   Out( <M1, prf(K2, c1, s0), 
+         zkRed(K2, r2, sg2, mem(pb, <p1, p2>), c1, s0,
+               h(<'redeem-issue', M1, bcom(~kc2, ~rb2)>)), 
+         bcom(~kc2, ~rb2)>
+   ),
+   Out( <M2, prf(diff(K1, K2), c2, s0), 
+         zkRed(diff(K1, K2), diff(r1, r2), diff(sg1, sg2),
+               mem(diff(pa, pb), <p1, p2>), c2, s0,
+               h(<'redeem-issue', M2, bcom(~kc3, ~rb3)>)), 
+         bcom(~kc3, ~rb3)>
+   ),
+   Out( <M2, prf(diff(K2, K1), c2, s0), 
+         zkRed(diff(K2, K1), diff(r2, r1), diff(sg2, sg1),
+               mem(diff(pb, pa), <p1, p2>), c2, s0,
+               h(<'redeem-issue', M2, bcom(~kc4, ~rb4)>)), 
+         bcom(~kc4, ~rb4)>
+   )
+   ]
+
+rule (modulo E) Client_IssueFinalize:
+   [
+   IssuePending( C, M, skM, k, rb ),
+   In( bmac(bcom(k, rb), ok, 'ctxcred', skM) )
+   ]
+  -->
+   [ Cred( C, M, k, cred(k, ok, 'ctxcred', skM) ) ]
+
+diffLemma Observational_equivalence:
+rule-equivalence
+  case Rule_Destrd_0_verRed
+  backward-search
+    case LHS
+    step( simplify )
+    step( solve( !KD( zkRed(k, r, sign(com(k, ci, r), sk), mem(pk(sk), S),
+                            cr, x, d)
+                 ) ▶₀ #i ) )
+      case Redeem_CrossModerator_case_1
+      step( solve( (#vl, 0) ~~> (#i, 0) ) )
+        case d_0_snd
+        step( solve( (#vr.1, 0) ~~> (#i, 0) ) )
+          case d_0_snd
+          step( solve( (#vr.2, 0) ~~> (#i, 0) ) )
+            case d_0_fst
+            step( solve( (#vr.3, 0) ~~> (#i, 0) ) )
+              case zkRed
+              step( solve( (pk(sk) = p1)  ∥ (pk(sk) = p2) ) )
+                case case_1
+                step( solve( (pb = pk(sk))  ∥ (pb = p2) ) )
+                  case case_1
+                  step( solve( Endorsement( C1, pk(sk), K1, r, sign(com(K1, ci, r), sk)
+                               ) ▶₀ #vr ) )
+                    case Client_GrantFinalize
+                    step( solve( Endorsement( C2, pk(~skA), K2, r2, sg2 ) ▶₁ #vr ) )
+                      case Client_GrantFinalize
+                      step( solve( !ModPair( M1, M2, c1, c2, pk(~skA), p2 ) ▶₂ #vr ) )
+                        case ModeratorPair
+                        step( solve( !KU( h(<'redeem-issue', ~m1, bcom(~kc1, ~rb1)>)
+                                     ) @ #vk.6 ) )
+                          case c_h
+                          step( solve( !KU( pk(~skA) ) @ #vk.9 ) )
+                            case c_pk
+                            step( solve( !KU( pk(~skA.1) ) @ #vk.10 ) )
+                              case c_pk
+                              step( solve( !KU( ~skA ) @ #vk.12 ) )
+                                case Anchor_Setup
+                                step( solve( !KU( ~m1 ) @ #vk.15 ) )
+                                  case ModeratorPair
+                                  step( solve( !KU( ~skA.1 ) @ #vk.17 ) )
+                                    case Anchor_Setup
+                                    step( solve( !KU( prf(~K, 'MOLE-EC-IHAT-ctx_red-v1', s0) ) @ #vk.11 ) )
+                                      case Redeem_CrossModerator_case_2
+                                      step( solve( !KU( com(~K, 'ctxiss', ~r) ) @ #vk.14 ) )
+                                        case Client_GrantRequest
+                                        step( solve( !KU( 'ctxiss' ) @ #vk.13 ) )
+                                          case pub
+                                          step( solve( !KU( com(~K.1, 'ctxiss', ~r.1) ) @ #vk.15 ) )
+                                            case Client_GrantRequest
+                                            step( solve( !KU( 'MOLE-EC-IHAT-ctx_red-v1' ) @ #vk.15 ) )
+                                              case pub
+                                              step( solve( !KU( 'redeem-issue' ) @ #vk.16 ) )
+                                                case pub
+                                                step( solve( !KU( bcom(~kc1, ~rb1) ) @ #vk.17 ) )
+                                                  case Redeem_CrossModerator
+                                                  by ATTACK // trace found
+                                                qed
+                                              qed
+                                            qed
+                                          qed
+                                        qed
+                                      qed
+                                    qed
+                                  qed
+                                qed
+                              qed
+                            qed
+                          qed
+                        qed
+                      qed
+                    qed
+                  qed
+                qed
+              qed
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+/*
+WARNING: the following wellformedness checks failed!
+
+Check presence of the --prove/--lemma arguments in theory
+=========================================================
+
+  --> 'Observational_equivalence' from arguments do(es) not correspond to a specified lemma in the theory 
+
+Variable with mismatching sorts or capitalization
+=================================================
+
+Possible reasons:
+1. Identifiers are case sensitive, i.e.,'x' and 'X' are considered to be different.
+2. The same holds for sorts:, i.e., '$x', 'x', and '~x' are considered to be different.
+
+  rule `Redeem_CrossModerator':
+    1. C1, c1
+    
+    2. C2, c2
+
+Facts occur in the left-hand-side but not in any right-hand-side 
+=================================================================
+
+  1. in rule "Client_IssueFinalize":  factName `IssuePending' arity: 5 multiplicity: Linear
+
+Message Derivation Checks
+=========================
+
+  The variables of the following rule(s) are not derivable from their premises, you may be performing unintended pattern matching.
+
+Rule Client_GrantFinalize: 
+Failed to derive Variable(s): skA
+*/
+
+/*
+Generated from:
+Tamarin version 1.10.0
+Maude version 3.5.1 (unsupported)
+Git revision: cb62c305f8c8b8c1e664152aa33c95b7b8d5ef32, branch: master
+Compiled at: 2024-10-30 11:11:02.432289291 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: mole_privacy.spthy
+
+  processing time: 415.42s
+  
+  WARNING: 4 wellformedness check failed!
+           The analysis results might be wrong!
+  
+  DiffLemma:  Observational_equivalence : falsified - found trace (27 steps)
+
+==============================================================================

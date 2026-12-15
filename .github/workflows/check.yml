@@ -1,0 +1,31 @@
+# Fast tier on every PR and push that touches the model, scripts or baseline.
+# Fails if any verdict differs from analysis/runs.json or a sanity lemma finds no trace.
+name: Model check
+on:
+  pull_request:
+    paths: ["model/**", "analysis/**", "scripts/**", ".github/workflows/check.yml"]
+  push:
+    branches: [main]
+    paths: ["model/**", "analysis/**", "scripts/**", ".github/workflows/check.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/setup-tamarin.sh
+      - name: Fast tier
+        run: |
+          set +e
+          python3 scripts/run.py --tier fast --jobs 2 --out out/fast
+          rc=$?
+          cat out/fast/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fast-tier-logs
+          path: out/fast

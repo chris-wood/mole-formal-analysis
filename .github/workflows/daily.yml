@@ -1,0 +1,117 @@
+# Daily: compare the drafts' main to analysis/pin.json. If a watched draft
+# changed, Claude updates the model from the diff (mole-analysis skill), the
+# workflow re-runs the fast tier itself, and opens a PR in this repo with the
+# pin bump, model edits, results and draft issue text. Nothing goes upstream.
+name: Daily drafts check
+on:
+  schedule:
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: daily-drafts
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare drafts to the pin
+        id: watch
+        run: python3 scripts/watch.py
+      - name: Skip if this drafts commit already has a branch
+        id: branch
+        if: steps.watch.outputs.changed == 'true'
+        run: |
+          b="drafts/${{ steps.watch.outputs.head_short }}"
+          echo "name=$b" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code origin "refs/heads/$b" > /dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Tamarin
+        if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
+        run: scripts/setup-tamarin.sh
+      - name: Update the model from the drafts diff
+        if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Daily drafts check. Read .claude/skills/mole-analysis/SKILL.md and follow it.
+            out/watch.json and out/drafts.diff describe what changed in the MOLE drafts since
+            the commit in analysis/pin.json (the new drafts are checked out in out/drafts).
+            Update the model for the change, run the fast tier into out/fast, and write your
+            report to out/report.md. Do not commit, push, open PRs or post anything: the
+            workflow does that after re-running the fast tier itself.
+          claude_args: >-
+            --permission-mode acceptEdits
+            --max-turns 120
+            --allowedTools "Bash(python3 scripts/run.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"
+      - name: Bump the pin and re-run the fast tier
+        id: fast
+        if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
+        run: |
+          head="${{ steps.watch.outputs.head }}"
+          date="$(git -C out/drafts show -s --format=%cs "$head")"
+          python3 - "$head" "$date" <<'PY'
+          import json, sys
+          p = "analysis/pin.json"
+          d = json.load(open(p))
+          d["commit"], d["commit_date"] = sys.argv[1], sys.argv[2]
+          open(p, "w").write(json.dumps(d, indent=2) + "\n")
+          PY
+          set +e
+          python3 scripts/run.py --tier fast --jobs 2 --out out/fast-check \
+            --header "## Fast tier (re-run by the workflow, drafts ${head:0:7})"
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+      - name: Open a PR
+        if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head="${{ steps.watch.outputs.head }}"
+          b="${{ steps.branch.outputs.name }}"
+          rc="${{ steps.fast.outputs.rc }}"
+          case "$rc" in
+            0) state="All fast-tier verdicts match the baseline." ;;
+            1) state="Some fast-tier verdicts differ from the baseline; see the table." ;;
+            *) state="A sanity lemma found no trace or a run errored: the results below are not trustworthy until the model is fixed." ;;
+          esac
+          {
+            echo "Drafts moved from \`$(jq -r .pin out/watch.json | cut -c1-7)\` to \`${head:0:7}\`."
+            echo
+            echo "Commits:"; jq -r '.commits[] | "- " + .' out/watch.json
+            echo
+            echo "Watched files changed: $(jq -r '(.modeled_changed + .adjacent_changed) | join(", ")' out/watch.json)"
+            echo
+            echo "**$state**"
+            echo
+            if [ -s out/report.md ]; then echo "## Analysis"; echo; cat out/report.md; echo; else echo "_Claude wrote no report; check the workflow log._"; echo; fi
+            cat out/fast-check/report.md
+          } > out/pr-body.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$b"
+          git add model analysis docs
+          git commit -m "Update model for drafts ${head:0:7}"
+          git push origin "$b"
+          gh pr create --base main --head "$b" \
+            --title "Drafts ${head:0:7}: model update and results" \
+            --body-file out/pr-body.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daily-out
+          path: |
+            out/*.json
+            out/*.md
+            out/*.diff
+            out/fast
+            out/fast-check

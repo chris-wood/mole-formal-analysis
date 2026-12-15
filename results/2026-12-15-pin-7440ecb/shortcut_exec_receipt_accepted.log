@@ -1,0 +1,801 @@
+maude tool: 'maude'
+ checking version: WARNING:
+
+ 'maude --version' returned unsupported version '3.5.1'
+ Please install one of the following versions of Maude: 2.7.1, 3.0, 3.1, 3.2.1, 3.2.2, 3.3, 3.3.1, 3.4, 3.5
+
+Detailed results from testing 'maude'
+ command: maude --version
+ stdin:   
+ stdout:  3.5.1
+
+ stderr:  
+ checking installation: OK.
+[Theory MOLE_Security] Theory loaded
+[Theory MOLE_Security] Theory translated
+[Theory MOLE_Security] Derivation checks started
+[Theory MOLE_Security] Derivation checks ended
+[Theory MOLE_Security] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+theory MOLE_Security begin
+
+// Function signature and definition of the equational theory E
+
+functions: bcom/2, blocked/0, bmac/4, com/3, cred/4, fst/1, h/1, nfk/1,
+           ok/0, pair/2, pk/1, prf/3, rmac/2, s0/0, s1/0, sign/2, snd/1, true/0,
+           verIss/3, verPres/6, verRed/6, verify/3, zkIss/3, zkPres/4, zkRed/7
+equations:
+    fst(<x.1, x.2>) = x.1,
+    snd(<x.1, x.2>) = x.2,
+    verIss(zkIss(k, ci, r), com(k, ci, r), ci) = true,
+    verPres(zkPres(k, cred(k, ok, ctx, sk), cs, bn), sk, k, ctx, cs, bn)
+  = true,
+    verRed(zkRed(k, r, sign(com(k, ci, r), sk), <p1, pk(sk)>, cr, s0, d),
+           <p1, pk(sk)>, prf(k, cr, s0), ci, cr, d)
+  = true,
+    verRed(zkRed(k, r, sign(com(k, ci, r), sk), <p1, pk(sk)>, cr, s1, d),
+           <p1, pk(sk)>, prf(k, cr, s1), ci, cr, d)
+  = true,
+    verRed(zkRed(k, r, sign(com(k, ci, r), sk), <pk(sk), p2>, cr, s0, d),
+           <pk(sk), p2>, prf(k, cr, s0), ci, cr, d)
+  = true,
+    verRed(zkRed(k, r, sign(com(k, ci, r), sk), <pk(sk), p2>, cr, s1, d),
+           <pk(sk), p2>, prf(k, cr, s1), ci, cr, d)
+  = true,
+    verify(sign(m, sk), m, pk(sk)) = true
+
+
+
+
+
+
+
+restriction Unique:
+  "∀ x #i #j. ((Unique( x ) @ #i) ∧ (Unique( x ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+restriction OneKeyPerName:
+  "∀ n #i #j. ((KeyGen( n ) @ #i) ∧ (KeyGen( n ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+restriction PkInSet:
+  "∀ p p1 p2 #i. (PkInSet( p, p1, p2 ) @ #i) ⇒ ((p = p1) ∨ (p = p2))"
+  // safety formula
+
+restriction AnchorInSet:
+  "∀ a a1 a2 #i. (InSet( a, a1, a2 ) @ #i) ⇒ ((a = a1) ∨ (a = a2))"
+  // safety formula
+
+rule (modulo E) Init_ShowIndices:
+   [ ] --[ OnlyOnceInit( ) ]-> [ !ShowIdx( s0 ), !ShowIdx( s1 ) ]
+
+  /* has exactly the trivial AC variant */
+
+restriction OnlyOnceInit:
+  "∀ #i #j. ((OnlyOnceInit( ) @ #i) ∧ (OnlyOnceInit( ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+rule (modulo E) Anchor_Setup:
+   [ Fr( ~skA ) ]
+  --[ KeyGen( <'anchor', $A> ) ]->
+   [ !AnchorSk( $A, ~skA ), !AnchorPk( $A, pk(~skA) ), Out( pk(~skA) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Anchor_Compromise:
+   [ !AnchorSk( A, sk ) ] --[ CorruptAnchor( A ) ]-> [ Out( sk ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_Setup:
+   [ Fr( ~skM ) ]
+  --[ KeyGen( <'moderator', $M> ), ModKey( $M, ~skM ) ]->
+   [ !ModSk( $M, ~skM ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_Compromise:
+   [ !ModSk( M, sk ) ] --[ CorruptModerator( M ) ]-> [ Out( sk ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_Config:
+   [ !ModSk( M, skM ), !AnchorPk( A1, p1 ), !AnchorPk( A2, p2 ) ]
+  --[ KeyGen( <'config', M> ), ConfigSet( M, A1, A2 ) ]->
+   [ !Config( M, A1, A2, p1, p2 ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RP_Setup:
+   [ Fr( ~k ) ]
+  --[ KeyGen( <'rp', $R, $M> ), RPKeyFor( $R, $M ) ]->
+   [ !RPKey( $R, $M, ~k ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RP_Compromise:
+   [ !RPKey( R, M, k ) ] --[ CorruptRP( R, M ) ]-> [ Out( k ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_GrantRequest:
+   [ Fr( ~K ), Fr( ~r ), !AnchorPk( A, pkA ) ]
+  --[ GrantRequested( $C, A, ~K ) ]->
+   [
+   GrantPending( $C, A, pkA, ~K, ~r ),
+   Out( <A, com(~K, 'ctxiss', ~r), zkIss(~K, 'ctxiss', ~r)> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Anchor_Grant:
+   [
+   In( <A, com(K, 'ctxiss', r), zkIss(K, 'ctxiss', r)> ),
+   !AnchorSk( A, skA )
+   ]
+  --[ AnchorSigned( A, com(K, 'ctxiss', r) ) ]->
+   [ Out( sign(com(K, 'ctxiss', r), skA) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_GrantFinalize:
+   [
+   GrantPending( C, A, pk(skA), K, r ), In( sign(com(K, 'ctxiss', r), skA) )
+   ]
+  --[ Endorsed( C, A, K ) ]->
+   [ !Endorsement( C, A, K, r, sign(com(K, 'ctxiss', r), skA) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_Redeem:
+   [
+   !Endorsement( C, A, K, r, s ), !Config( M, A1, A2, p1, p2 ),
+   !ShowIdx( idx ), Fr( ~kc ), Fr( ~rb )
+   ]
+  --[
+  InSet( A, A1, A2 ), Unique( <'show', K, h(<'ctxred', M>), idx> ),
+  ClientRedeem( C, M, prf(K, h(<'ctxred', M>), idx), bcom(~kc, ~rb) ),
+  CredRequested( C, M, ~kc )
+  ]->
+   [
+   IssuePending( C, M, ~kc, ~rb ),
+   Out( <M, prf(K, h(<'ctxred', M>), idx), 
+         zkRed(K, r, s, <p1, p2>, h(<'ctxred', M>), idx,
+               h(<'redeem-issue', M, bcom(~kc, ~rb)>)), 
+         bcom(~kc, ~rb)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_RedeemIssue:
+   [
+   In( <M, prf(K, h(<'ctxred', M>), x), 
+        zkRed(K, r, sign(com(K, 'ctxiss', r), sk), <p1, p2>, h(<'ctxred', M>), x,
+              h(<'redeem-issue', M, breq>)), 
+        breq>
+   ),
+   !Config( M, A1, A2, p1, p2 ), !ModSk( M, skM ), !ShowIdx( x )
+   ]
+  --[
+  PkInSet( pk(sk), p1, p2 ),
+  Unique( <'nf', M, prf(K, h(<'ctxred', M>), x)> ),
+  RedeemAccept( M, prf(K, h(<'ctxred', M>), x), breq ),
+  RedeemAcceptK( M, K, breq ), CredIssued( M, breq, ok )
+  ]->
+   [ Out( bmac(breq, ok, 'ctxcred', skM) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_IssueFinalize:
+   [
+   IssuePending( C, M, ~kc, ~rb ),
+   In( bmac(bcom(~kc, ~rb), st, 'ctxcred', sk) )
+   ]
+  --[ CredStored( C, M, ~kc ), CredStoredS( C, M, ~kc, st, sk ) ]->
+   [ Cred( C, M, ~kc, cred(~kc, st, 'ctxcred', sk) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Shortcut_Credential:
+   [ Fr( ~k ), !ModSk( M, skM ) ]
+  --[
+  CredRequested( $C, M, ~k ), CredIssued( M, bcom(~k, 'rb0'), ok ),
+  CredStored( $C, M, ~k )
+  ]->
+   [ Cred( $C, M, ~k, cred(~k, ok, 'ctxcred', skM) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RP_SpendChallenge:
+   [ Fr( ~sess ), !RPKey( R, M, k ) ]
+  --[ RPChallenge( R, ~sess, M, rmac(<'spend', M, '2', '1'>, k) ) ]->
+   [
+   RPSession( R, ~sess, M, rmac(<'spend', M, '2', '1'>, k) ),
+   Out( <R, M, '2', '1', rmac(<'spend', M, '2', '1'>, k)> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_Present:
+   [
+   Cred( C, M, ~k, c0 ),
+   In( <$R, M, '2', '1', rmac(<'spend', M, '2', '1'>, kk)> ), Fr( ~k2 ),
+   Fr( ~rb2 )
+   ]
+  --[
+  ClientPresent( C, M, $R, ~k, rmac(<'spend', M, '2', '1'>, kk) ),
+  CredRequested( C, M, ~k2 )
+  ]->
+   [
+   PresentPending( C, M, $R, ~k2, ~rb2 ),
+   Out( <'present', M, $R, '2', '1', rmac(<'spend', M, '2', '1'>, kk), 
+         nfk(~k), 
+         zkPres(~k, c0,
+                h(<'2', '1', 'ctxcred', rmac(<'spend', M, '2', '1'>, kk)>),
+                bcom(~k2, ~rb2)), 
+         bcom(~k2, ~rb2)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_Present_ImmediateUpdate:
+   [
+   In( <'present', M, R, '2', '1', rmac(<'spend', M, '2', '1'>, kRM), 
+        nfk(k), 
+        zkPres(k, cred(k, ok, 'ctxcred', skM),
+               h(<'2', '1', 'ctxcred', rmac(<'spend', M, '2', '1'>, kRM)>), bn), 
+        bn>
+   ),
+   !ModSk( M, skM ), !RPKey( R, M, kRM )
+   ]
+  --[
+  Unique( <'cnf', M, k> ),
+  PresAccept( M, R, k, rmac(<'spend', M, '2', '1'>, kRM) ),
+  ReceiptIssued( M, R,
+                 <nfk(k), rmac(<rmac(<'spend', M, '2', '1'>, kRM), nfk(k)>, kRM)>
+  ),
+  CredIssued( M, bn, ok ),
+  UpdateIssued( M,
+                <nfk(k), rmac(<rmac(<'spend', M, '2', '1'>, kRM), nfk(k)>, kRM)>, ok
+  )
+  ]->
+   [
+   Out( <<nfk(k), rmac(<rmac(<'spend', M, '2', '1'>, kRM), nfk(k)>, kRM)>, 
+         bmac(bn, ok, 'ctxcred', skM)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_Present_Deferred:
+   [
+   In( <'present', M, R, '2', '1', rmac(<'spend', M, '2', '1'>, kRM), 
+        nfk(k), 
+        zkPres(k, cred(k, ok, 'ctxcred', skM),
+               h(<'2', '1', 'ctxcred', rmac(<'spend', M, '2', '1'>, kRM)>), bn), 
+        bn>
+   ),
+   !ModSk( M, skM ), !RPKey( R, M, kRM )
+   ]
+  --[
+  Unique( <'cnf', M, k> ),
+  PresAccept( M, R, k, rmac(<'spend', M, '2', '1'>, kRM) ),
+  ReceiptIssued( M, R,
+                 <nfk(k), rmac(<rmac(<'spend', M, '2', '1'>, kRM), nfk(k)>, kRM)>
+  )
+  ]->
+   [
+   PendingUpdate( M, R,
+                  <nfk(k), rmac(<rmac(<'spend', M, '2', '1'>, kRM), nfk(k)>, kRM)>, bn
+   ),
+   Out( <nfk(k), rmac(<rmac(<'spend', M, '2', '1'>, kRM), nfk(k)>, kRM)> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_GotReceipt_Immediate:
+   [
+   PresentPending( C, M, R, ~k2, ~rb2 ),
+   In( <rcpt, bmac(bcom(~k2, ~rb2), st, 'ctxcred', sk)> )
+   ]
+  --[ CredStored( C, M, ~k2 ), CredStoredS( C, M, ~k2, st, sk ) ]->
+   [
+   Cred( C, M, ~k2, cred(~k2, st, 'ctxcred', sk) ),
+   !HeldReceipt( C, M, R, rcpt )
+   ]
+
+  // loop breaker: [0]
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_GotReceipt_Deferred:
+   [ PresentPending( C, M, R, ~k2, ~rb2 ), In( rcpt ) ]
+  -->
+   [ AwaitUpdate( C, M, R, ~k2, ~rb2, rcpt ), !HeldReceipt( C, M, R, rcpt )
+   ]
+
+  // loop breaker: [0]
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RP_AcceptReceipt:
+   [
+   RPSession( R, sess, M, sc ), !RPKey( R, M, kRM ),
+   In( <'receipt', R, nfk(k), rmac(<sc, nfk(k)>, kRM)> )
+   ]
+  --[ RPAccept( R, sess, M, sc, k ) ]->
+   [ RPEstablished( R, sess, M, <nfk(k), rmac(<sc, nfk(k)>, kRM)> ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RP_Refund_Grant:
+   [ RPEstablished( R, sess, M, rcpt ), !RPKey( R, M, kRM ) ]
+  --[ RPDecides( R, rcpt, ok ) ]->
+   [ Out( <'mole-update', rcpt, ok, rmac(<ok, rcpt>, kRM)> ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RP_Refund_Revoke:
+   [ RPEstablished( R, sess, M, rcpt ), !RPKey( R, M, kRM ) ]
+  --[ RPDecides( R, rcpt, blocked ) ]->
+   [ Out( <'mole-update', rcpt, blocked, rmac(<blocked, rcpt>, kRM)> ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_Finalize_RPInitiated:
+   [
+   AwaitUpdate( C, M, R, ~k2, ~rb2, rcpt ), In( <'mole-update', rcpt, rc> )
+   ]
+  -->
+   [ FinalizeSent( C, M, ~k2, ~rb2 ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_Finalize_ClientInitiated:
+   [ AwaitUpdate( C, M, R, ~k2, ~rb2, rcpt ) ]
+  -->
+   [ FinalizeSent( C, M, ~k2, ~rb2 ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_Finalize_WithContext:
+   [
+   PendingUpdate( M, R, rcpt, bn ), !RPKey( R, M, kRM ), !ModSk( M, skM ),
+   In( <'finalize', M, rcpt, st, rmac(<st, rcpt>, kRM)> )
+   ]
+  --[
+  CredIssued( M, bn, st ), UpdateIssued( M, rcpt, st ),
+  UpdateFromRP( M, rcpt, st )
+  ]->
+   [ Out( bmac(bn, st, 'ctxcred', skM) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Moderator_Finalize_Default:
+   [
+   PendingUpdate( M, R, rcpt, bn ), !ModSk( M, skM ),
+   In( <'finalize', M, rcpt> )
+   ]
+  --[
+  CredIssued( M, bn, ok ), UpdateIssued( M, rcpt, ok ),
+  UpdateDefault( M, rcpt )
+  ]->
+   [ Out( bmac(bn, ok, 'ctxcred', skM) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Client_UpdateFinalize:
+   [
+   FinalizeSent( C, M, ~k2, ~rb2 ),
+   In( bmac(bcom(~k2, ~rb2), st, 'ctxcred', sk) )
+   ]
+  --[ CredStored( C, M, ~k2 ), CredStoredS( C, M, ~k2, st, sk ) ]->
+   [ Cred( C, M, ~k2, cred(~k2, st, 'ctxcred', sk) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Adv_Unblind:
+   [ In( bmac(bcom(k, rb), st, ctx, sk) ), In( rb ), In( k ) ]
+  -->
+   [ Out( cred(k, st, ctx, sk) ) ]
+
+  /* has exactly the trivial AC variant */
+
+lemma exec_redeem_issue:
+  exists-trace
+  "∃ C M nf breq #i #j.
+    (((ClientRedeem( C, M, nf, breq ) @ #i) ∧
+      (RedeemAccept( M, nf, breq ) @ #j)) ∧
+     (¬(∃ A #k. CorruptAnchor( A ) @ #k))) ∧
+    (¬(∃ M2 #k. CorruptModerator( M2 ) @ #k))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ C M nf breq #i #j.
+  (ClientRedeem( C, M, nf, breq ) @ #i) ∧
+  (RedeemAccept( M, nf, breq ) @ #j)
+ ∧
+  (∀ A #k. (CorruptAnchor( A ) @ #k) ⇒ ⊥) ∧
+  (∀ M2 #k. (CorruptModerator( M2 ) @ #k) ⇒ ⊥)"
+*/
+by sorry
+
+lemma exec_receipt_accepted:
+  exists-trace
+  "∃ R sess M sc k #i.
+    (((RPAccept( R, sess, M, sc, k ) @ #i) ∧
+      (¬(∃ A #k.1. CorruptAnchor( A ) @ #k.1))) ∧
+     (¬(∃ M2 #k.1. CorruptModerator( M2 ) @ #k.1))) ∧
+    (¬(∃ R2 M2 #k.1. CorruptRP( R2, M2 ) @ #k.1))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ R sess M sc k #i.
+  (RPAccept( R, sess, M, sc, k ) @ #i)
+ ∧
+  (∀ A #k.1. (CorruptAnchor( A ) @ #k.1) ⇒ ⊥) ∧
+  (∀ M2 #k.1. (CorruptModerator( M2 ) @ #k.1) ⇒ ⊥) ∧
+  (∀ R2 M2 #k.1. (CorruptRP( R2, M2 ) @ #k.1) ⇒ ⊥)"
+*/
+simplify
+solve( RPSession( R, sess, M, sc ) ▶₀ #i )
+  case RP_SpendChallenge
+  solve( !RPKey( $R, $M, kRM ) ▶₁ #i )
+    case RP_Setup
+    solve( !KU( rmac(<rmac(<'spend', $M, '2', '1'>, ~k), nfk(k.1)>, ~k)
+           ) @ #vk.6 )
+      case Moderator_Present_Deferred
+      solve( !KU( zkPres(k.1, cred(k.1, ok, 'ctxcred', ~skM),
+                         h(<'2', '1', 'ctxcred', rmac(<'spend', $M, '2', '1'>, ~k)>), bn)
+             ) @ #vk.20 )
+        case Client_Present_case_3
+        solve( !KU( nfk(~k.1) ) @ #vk.9 )
+          case Client_Present_case_1
+          solve( !KU( rmac(<'spend', $M, '2', '1'>, ~k) ) @ #vk.24 )
+            case RP_SpendChallenge
+            solve( !KU( bcom(~k2, ~rb2) ) @ #vk.25 )
+              case Client_Present
+              SOLVED // trace found
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma H2_stored_credential_was_issued [reuse]:
+  all-traces
+  "∀ C M k st sk #i #m.
+    ((CredStoredS( C, M, k, st, sk ) @ #i) ∧ (ModKey( M, sk ) @ #m)) ⇒
+    ((∃ rb #j. (CredIssued( M, bcom(k, rb), st ) @ #j) ∧ (#j < #i)) ∨
+     (∃ #c. CorruptModerator( M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C M k st sk #i #m.
+  (CredStoredS( C, M, k, st, sk ) @ #i) ∧ (ModKey( M, sk ) @ #m)
+ ∧
+  (∀ rb #j. (CredIssued( M, bcom(k, rb), st ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #c. (CorruptModerator( M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma H1_endorsement_key_secret [reuse]:
+  all-traces
+  "∀ C A K #i. (Endorsed( C, A, K ) @ #i) ⇒ (¬(∃ #j. !KU( K ) @ #j))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C A K #i. (Endorsed( C, A, K ) @ #i) ∧ ∃ #j. (!KU( K ) @ #j)"
+*/
+by sorry
+
+lemma S1_redemption_traces_to_grant [hide_lemma=H1_endorsement_key_secret]:
+  all-traces
+  "∀ M nf breq #i.
+    (RedeemAccept( M, nf, breq ) @ #i) ⇒
+    ((∃ A1 A2 A K r cr idx #c #j.
+       ((((ConfigSet( M, A1, A2 ) @ #c) ∧ ((A = A1) ∨ (A = A2))) ∧
+         (AnchorSigned( A, com(K, 'ctxiss', r) ) @ #j)) ∧
+        (#j < #i)) ∧
+       (nf = prf(K, cr, idx))) ∨
+     (∃ A #k. CorruptAnchor( A ) @ #k))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ M nf breq #i.
+  (RedeemAccept( M, nf, breq ) @ #i)
+ ∧
+  (∀ A1 A2 A K r cr idx #c #j.
+    (ConfigSet( M, A1, A2 ) @ #c) ∧
+    (AnchorSigned( A, com(K, 'ctxiss', r) ) @ #j) ∧
+    (nf = prf(K, cr, idx))
+   ⇒
+    (((¬(A = A1)) ∧ (¬(A = A2))) ∨ (¬(#j < #i)))) ∧
+  (∀ A #k. (CorruptAnchor( A ) @ #k) ⇒ ⊥)"
+*/
+by sorry
+
+lemma S2_at_most_limit_per_moderator [hide_lemma=H1_endorsement_key_secret]:
+  all-traces
+  "∀ M K cr x1 x2 x3 b1 b2 b3 #i1 #i2 #i3.
+    (((RedeemAccept( M, prf(K, cr, x1), b1 ) @ #i1) ∧
+      (RedeemAccept( M, prf(K, cr, x2), b2 ) @ #i2)) ∧
+     (RedeemAccept( M, prf(K, cr, x3), b3 ) @ #i3)) ⇒
+    (((#i1 = #i2) ∨ (#i1 = #i3)) ∨ (#i2 = #i3))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ M K cr x1 x2 x3 b1 b2 b3 #i1 #i2 #i3.
+  (RedeemAccept( M, prf(K, cr, x1), b1 ) @ #i1) ∧
+  (RedeemAccept( M, prf(K, cr, x2), b2 ) @ #i2) ∧
+  (RedeemAccept( M, prf(K, cr, x3), b3 ) @ #i3)
+ ∧
+  (¬(#i1 = #i2)) ∧ (¬(#i1 = #i3)) ∧ (¬(#i2 = #i3))"
+*/
+by sorry
+
+lemma S3a_redemption_bound_to_issuance_request:
+  all-traces
+  "∀ C A M K breq #e #j.
+    ((Endorsed( C, A, K ) @ #e) ∧ (RedeemAcceptK( M, K, breq ) @ #j)) ⇒
+    (∃ nf #i. (ClientRedeem( C, M, nf, breq ) @ #i) ∧ (#i < #j))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C A M K breq #e #j.
+  (Endorsed( C, A, K ) @ #e) ∧ (RedeemAcceptK( M, K, breq ) @ #j)
+ ∧
+  ∀ nf #i. (ClientRedeem( C, M, nf, breq ) @ #i) ⇒ ¬(#i < #j)"
+*/
+by sorry
+
+lemma S3b_redemption_bound_to_moderator:
+  all-traces
+  "∀ C M M2 nf breq #i #j.
+    ((ClientRedeem( C, M, nf, breq ) @ #i) ∧
+     (RedeemAccept( M2, nf, breq ) @ #j)) ⇒
+    (M2 = M)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C M M2 nf breq #i #j.
+  (ClientRedeem( C, M, nf, breq ) @ #i) ∧
+  (RedeemAccept( M2, nf, breq ) @ #j)
+ ∧
+  ¬(M2 = M)"
+*/
+by sorry
+
+lemma S4_presentation_traces_to_issuance:
+  all-traces
+  "∀ M R k sc #i.
+    (PresAccept( M, R, k, sc ) @ #i) ⇒
+    ((∃ rb #j. (CredIssued( M, bcom(k, rb), ok ) @ #j) ∧ (#j < #i)) ∨
+     (∃ #c. CorruptModerator( M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ M R k sc #i.
+  (PresAccept( M, R, k, sc ) @ #i)
+ ∧
+  (∀ rb #j. (CredIssued( M, bcom(k, rb), ok ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #c. (CorruptModerator( M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma S5_one_acceptance_per_credential:
+  all-traces
+  "∀ M R R2 k sc sc2 #i #j.
+    ((PresAccept( M, R, k, sc ) @ #i) ∧ (PresAccept( M, R2, k, sc2 ) @ #j)) ⇒
+    (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ M R R2 k sc sc2 #i #j.
+  (PresAccept( M, R, k, sc ) @ #i) ∧ (PresAccept( M, R2, k, sc2 ) @ #j)
+ ∧
+  ¬(#i = #j)"
+*/
+by sorry
+
+lemma S6_revoked_credential_never_accepted:
+  all-traces
+  "∀ C M R k rb sc #r #i #j.
+    (((CredRequested( C, M, k ) @ #r) ∧
+      (CredIssued( M, bcom(k, rb), blocked ) @ #i)) ∧
+     (PresAccept( M, R, k, sc ) @ #j)) ⇒
+    ((∃ rb2 #l. CredIssued( M, bcom(k, rb2), ok ) @ #l) ∨
+     (∃ #c. CorruptModerator( M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C M R k rb sc #r #i #j.
+  (CredRequested( C, M, k ) @ #r) ∧
+  (CredIssued( M, bcom(k, rb), blocked ) @ #i) ∧
+  (PresAccept( M, R, k, sc ) @ #j)
+ ∧
+  (∀ rb2 #l. (CredIssued( M, bcom(k, rb2), ok ) @ #l) ⇒ ⊥) ∧
+  (∀ #c. (CorruptModerator( M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma S7_receipt_implies_presentation:
+  all-traces
+  "∀ R sess M sc k #i.
+    (RPAccept( R, sess, M, sc, k ) @ #i) ⇒
+    (((∃ R2 #j. (PresAccept( M, R2, k, sc ) @ #j) ∧ (#j < #i)) ∨
+      (∃ R2 #c. CorruptRP( R2, M ) @ #c)) ∨
+     (∃ #c. CorruptModerator( M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ R sess M sc k #i.
+  (RPAccept( R, sess, M, sc, k ) @ #i)
+ ∧
+  (∀ R2 #j. (PresAccept( M, R2, k, sc ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ R2 #c. (CorruptRP( R2, M ) @ #c) ⇒ ⊥) ∧
+  (∀ #c. (CorruptModerator( M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma S8_receipt_single_session:
+  all-traces
+  "∀ R R2 ss1 ss2 M sc k #i #j.
+    ((RPAccept( R, ss1, M, sc, k ) @ #i) ∧
+     (RPAccept( R2, ss2, M, sc, k ) @ #j)) ⇒
+    (((#i = #j) ∨ (∃ R3 #c. CorruptRP( R3, M ) @ #c)) ∨
+     (∃ #c. CorruptModerator( M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ R R2 ss1 ss2 M sc k #i #j.
+  (RPAccept( R, ss1, M, sc, k ) @ #i) ∧
+  (RPAccept( R2, ss2, M, sc, k ) @ #j)
+ ∧
+  (¬(#i = #j)) ∧
+  (∀ R3 #c. (CorruptRP( R3, M ) @ #c) ⇒ ⊥) ∧
+  (∀ #c. (CorruptModerator( M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma S9_receipt_bound_to_rp:
+  all-traces
+  "∀ R sess M sc k #i.
+    (RPAccept( R, sess, M, sc, k ) @ #i) ⇒
+    (((∃ #j. PresAccept( M, R, k, sc ) @ #j) ∨
+      (∃ R2 #c. CorruptRP( R2, M ) @ #c)) ∨
+     (∃ #c. CorruptModerator( M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ R sess M sc k #i.
+  (RPAccept( R, sess, M, sc, k ) @ #i)
+ ∧
+  (∀ #j. (PresAccept( M, R, k, sc ) @ #j) ⇒ ⊥) ∧
+  (∀ R2 #c. (CorruptRP( R2, M ) @ #c) ⇒ ⊥) ∧
+  (∀ #c. (CorruptModerator( M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma S10_rp_revocation_enforced:
+  all-traces
+  "∀ R M rcpt #i #j.
+    ((RPDecides( R, rcpt, blocked ) @ #i) ∧
+     (UpdateIssued( M, rcpt, ok ) @ #j)) ⇒
+    ((∃ R2 #c. CorruptRP( R2, M ) @ #c) ∨
+     (∃ #c. CorruptModerator( M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ R M rcpt #i #j.
+  (RPDecides( R, rcpt, blocked ) @ #i) ∧ (UpdateIssued( M, rcpt, ok ) @ #j)
+ ∧
+  (∀ R2 #c. (CorruptRP( R2, M ) @ #c) ⇒ ⊥) ∧
+  (∀ #c. (CorruptModerator( M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+lemma S10b_refund_context_integrity:
+  all-traces
+  "∀ M rcpt st #j.
+    (UpdateFromRP( M, rcpt, st ) @ #j) ⇒
+    ((∃ R #i. (RPDecides( R, rcpt, st ) @ #i) ∧ (#i < #j)) ∨
+     (∃ R2 #c. CorruptRP( R2, M ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ M rcpt st #j.
+  (UpdateFromRP( M, rcpt, st ) @ #j)
+ ∧
+  (∀ R #i. (RPDecides( R, rcpt, st ) @ #i) ⇒ ¬(#i < #j)) ∧
+  (∀ R2 #c. (CorruptRP( R2, M ) @ #c) ⇒ ⊥)"
+*/
+by sorry
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*
+WARNING: the following wellformedness checks failed!
+
+Derivation Checks
+=================
+
+  Derivation checks timed out.
+  Use --derivcheck-timeout=INT to configure timeout.
+  Set to 0 to deactivate for no timeout.
+*/
+
+/*
+Generated from:
+Tamarin version 1.10.0
+Maude version 3.5.1 (unsupported)
+Git revision: cb62c305f8c8b8c1e664152aa33c95b7b8d5ef32, branch: master
+Compiled at: 2024-10-30 11:11:02.432289291 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: sc.spthy
+
+  processing time: 336.78s
+  
+  WARNING: 1 wellformedness check failed!
+           The analysis results might be wrong!
+  
+  exec_redeem_issue (exists-trace): analysis incomplete (1 steps)
+  exec_receipt_accepted (exists-trace): verified (9 steps)
+  H2_stored_credential_was_issued (all-traces): analysis incomplete (1 steps)
+  H1_endorsement_key_secret (all-traces): analysis incomplete (1 steps)
+  S1_redemption_traces_to_grant (all-traces): analysis incomplete (1 steps)
+  S2_at_most_limit_per_moderator (all-traces): analysis incomplete (1 steps)
+  S3a_redemption_bound_to_issuance_request (all-traces): analysis incomplete (1 steps)
+  S3b_redemption_bound_to_moderator (all-traces): analysis incomplete (1 steps)
+  S4_presentation_traces_to_issuance (all-traces): analysis incomplete (1 steps)
+  S5_one_acceptance_per_credential (all-traces): analysis incomplete (1 steps)
+  S6_revoked_credential_never_accepted (all-traces): analysis incomplete (1 steps)
+  S7_receipt_implies_presentation (all-traces): analysis incomplete (1 steps)
+  S8_receipt_single_session (all-traces): analysis incomplete (1 steps)
+  S9_receipt_bound_to_rp (all-traces): analysis incomplete (1 steps)
+  S10_rp_revocation_enforced (all-traces): analysis incomplete (1 steps)
+  S10b_refund_context_integrity (all-traces): analysis incomplete (1 steps)
+
+==============================================================================
+EXIT 0

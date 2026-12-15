@@ -1,0 +1,16 @@
+{
+  "_doc": "Draft files whose changes trigger an analysis. modeled = the model encodes it; adjacent = not modeled today but a change can affect what the model assumes.",
+  "modeled": [
+    "draft-authors-mole-anchor-protocol.md",
+    "draft-authors-mole-moderator-protocol.md",
+    "draft-authors-mole-vole-ihat.md",
+    "draft-jms-mole-protocols.md",
+    "draft-ladd-mole-ec-ihat.md"
+  ],
+  "adjacent": [
+    "draft-authors-mole-vole-act.md",
+    "draft-schlesinger-mole-ec-act.md",
+    "draft-jms-mole-http-transport.md",
+    "draft-jms-mole-architecture.md"
+  ]
+}

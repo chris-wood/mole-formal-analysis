@@ -1,0 +1,8 @@
+# Attack finding with -DSHORTCUT (honest Client handed a Credential directly,
+# as a completed redemption would). Every shortcut trace maps to a full-model
+# trace, so falsifications/witnesses here are real attacks/executions.
+  exec_receipt_accepted (exists-trace): verified (9 steps)   flags: -DSHORTCUT
+  S8_receipt_single_session (all-traces): falsified - found trace (12 steps)   flags: -DSHORTCUT
+  S10_rp_revocation_enforced (all-traces): falsified - found trace (13 steps)   flags: -DSHORTCUT
+  S9_shared_key_cross_rp_witness (exists-trace): verified (15 steps)   flags: -DSHORTCUT -DSHARED_RP_KEY
+  S9_receipt_bound_to_rp under -DSHARED_RP_KEY: direct falsification search exhausted 2 GB heap; the witness lemma above shows the violation.

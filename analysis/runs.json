@@ -1,0 +1,356 @@
+{
+ "_doc": "Runs and their baseline. expect is the verdict the pinned drafts give: verified (proved, or for an exists-trace lemma a trace was found), falsified (attack / no trace), not_finished (timeout or out of memory; never counts as a pass). kind: proof (should hold), attack (a known attack; falsified is expected), sanity (exists-trace; must find a trace or every other result in that variant is suspect), fixed (a known attack under the proposed fix flags; should no longer be found), open (never finished so far).",
+ "tamarin": "1.10.0",
+ "maude": "3.5.1",
+ "runs": [
+  {
+   "id": "sec.exec_redeem_issue",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "exec_redeem_issue",
+   "kind": "sanity",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.H1_endorsement_key_secret",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "H1_endorsement_key_secret",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.H2_stored_credential_was_issued",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "H2_stored_credential_was_issued",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S1_redemption_traces_to_grant",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S1_redemption_traces_to_grant",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S2_at_most_limit_per_moderator",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S2_at_most_limit_per_moderator",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S3a_redemption_bound_to_issuance_request",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S3a_redemption_bound_to_issuance_request",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S3b_redemption_bound_to_moderator",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S3b_redemption_bound_to_moderator",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S4_presentation_traces_to_issuance",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S4_presentation_traces_to_issuance",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S5_one_acceptance_per_credential",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S5_one_acceptance_per_credential",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S7_receipt_implies_presentation",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S7_receipt_implies_presentation",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S9_receipt_bound_to_rp",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S9_receipt_bound_to_rp",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "sec.S10b_refund_context_integrity",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S10b_refund_context_integrity",
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 300
+  },
+  {
+   "id": "shortcut.exec_receipt_accepted",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT"
+   ],
+   "lemma": "exec_receipt_accepted",
+   "kind": "sanity",
+   "expect": "verified",
+   "timeout": 900
+  },
+  {
+   "id": "shortcut.S8_receipt_single_session",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT"
+   ],
+   "lemma": "S8_receipt_single_session",
+   "kind": "attack",
+   "finding": "receipt replay across RP sessions",
+   "expect": "falsified",
+   "timeout": 900
+  },
+  {
+   "id": "shortcut.S10_rp_revocation_enforced",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT"
+   ],
+   "lemma": "S10_rp_revocation_enforced",
+   "kind": "attack",
+   "finding": "client-initiated finalize skips the RP's revoke",
+   "expect": "falsified",
+   "timeout": 900
+  },
+  {
+   "id": "shortcut_shared.S9_shared_key_cross_rp_witness",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT",
+    "SHARED_RP_KEY"
+   ],
+   "lemma": "S9_shared_key_cross_rp_witness",
+   "kind": "attack",
+   "finding": "shared platform key: receipt accepted at another RP (witness trace found = attack)",
+   "expect": "verified",
+   "timeout": 900
+  },
+  {
+   "id": "fixed.exec_receipt_accepted",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT",
+    "FIXES"
+   ],
+   "lemma": "exec_receipt_accepted",
+   "kind": "sanity",
+   "expect": "verified",
+   "timeout": 900
+  },
+  {
+   "id": "fixed.S8_receipt_single_session",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT",
+    "FIXES"
+   ],
+   "lemma": "S8_receipt_single_session",
+   "kind": "fixed",
+   "finding": "receipt replay across RP sessions",
+   "expect": "verified",
+   "timeout": 900
+  },
+  {
+   "id": "fixed.S10_rp_revocation_enforced",
+   "tier": "slow",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT",
+    "FIXES"
+   ],
+   "lemma": "S10_rp_revocation_enforced",
+   "kind": "open",
+   "finding": "client-initiated finalize skips the RP's revoke (fix not proved yet: no attack found, did not finish in 15 min on Dec 15)",
+   "expect": "not_finished",
+   "timeout": 2400
+  },
+  {
+   "id": "fixed_shared.S9_shared_key_cross_rp_witness",
+   "tier": "fast",
+   "theory": "model/mole_security.spthy",
+   "flags": [
+    "SHORTCUT",
+    "SHARED_RP_KEY",
+    "FIXES"
+   ],
+   "lemma": "S9_shared_key_cross_rp_witness",
+   "kind": "fixed",
+   "finding": "shared platform key: receipt accepted at another RP (no witness = fixed)",
+   "expect": "falsified",
+   "timeout": 900
+  },
+  {
+   "id": "priv.P_GRANT",
+   "tier": "fast",
+   "theory": "model/mole_privacy.spthy",
+   "flags": [
+    "P_GRANT"
+   ],
+   "lemma": "Observational_equivalence",
+   "diff": true,
+   "kind": "proof",
+   "expect": "verified",
+   "timeout": 900
+  },
+  {
+   "id": "sec.S6_revoked_credential_never_accepted",
+   "tier": "slow",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S6_revoked_credential_never_accepted",
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 1800
+  },
+  {
+   "id": "sec.S8_receipt_single_session",
+   "tier": "slow",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S8_receipt_single_session",
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 1800
+  },
+  {
+   "id": "sec.S10_rp_revocation_enforced",
+   "tier": "slow",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "S10_rp_revocation_enforced",
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 1800
+  },
+  {
+   "id": "sec.exec_receipt_accepted",
+   "tier": "slow",
+   "theory": "model/mole_security.spthy",
+   "flags": [],
+   "lemma": "exec_receipt_accepted",
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 1800
+  },
+  {
+   "id": "priv.P_CROSS_ECIHAT",
+   "tier": "slow",
+   "theory": "model/mole_privacy.spthy",
+   "flags": [
+    "P_CROSS",
+    "ECIHAT"
+   ],
+   "lemma": "Observational_equivalence",
+   "diff": true,
+   "kind": "attack",
+   "finding": "EC-IHAT fixed ctx_red links redemptions across Moderators",
+   "expect": "falsified",
+   "timeout": 2400
+  },
+  {
+   "id": "priv.P_CROSS",
+   "tier": "slow",
+   "theory": "model/mole_privacy.spthy",
+   "flags": [
+    "P_CROSS"
+   ],
+   "lemma": "Observational_equivalence",
+   "diff": true,
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 2400
+  },
+  {
+   "id": "priv.P_MULTI",
+   "tier": "slow",
+   "theory": "model/mole_privacy.spthy",
+   "flags": [
+    "P_MULTI"
+   ],
+   "lemma": "Observational_equivalence",
+   "diff": true,
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 2400
+  },
+  {
+   "id": "priv.P_CRED",
+   "tier": "slow",
+   "theory": "model/mole_privacy.spthy",
+   "flags": [
+    "P_CRED"
+   ],
+   "lemma": "Observational_equivalence",
+   "diff": true,
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 2400
+  },
+  {
+   "id": "priv.P_CRED_NO_KEY_CHECK",
+   "tier": "slow",
+   "theory": "model/mole_privacy.spthy",
+   "flags": [
+    "P_CRED",
+    "NO_KEY_CHECK"
+   ],
+   "lemma": "Observational_equivalence",
+   "diff": true,
+   "kind": "open",
+   "expect": "not_finished",
+   "timeout": 2400
+  }
+ ]
+}

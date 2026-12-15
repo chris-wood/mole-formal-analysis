@@ -1,0 +1,253 @@
+theory MOLE_Privacy
+begin
+
+/*
+ * MOLE privacy as diff-equivalence (Tamarin --diff).
+ * Drafts: internet-drafts @ 7440ecb (2026-12-14); see mole_security.spthy.
+ *
+ * Adversary: every Anchor and every Moderator secret key is public; the
+ * adversary plays Anchor and Moderator in every session (colluding Anchors
+ * and Moderators, architecture "Privacy Goals and Threat Model").
+ *
+ * Exactly one scenario flag per run:
+ *   -DP_GRANT   grant -> redemption unlinkability + Anchor-hiding (swap)
+ *   -DP_CROSS   one Endorsement redeemed at two Moderators vs two Endorsements
+ *   -DP_MULTI   bounded multishow at one Moderator (show_index 0 then 1)
+ *   -DP_CRED    Credential issuance -> presentation and presentation ->
+ *               presentation unlinkability through the update chain
+ * Optional:
+ *   -DECIHAT       EC-IHAT redemption as in draft-jms-mole-protocols: fixed
+ *                  global ctx_red, one nullifier per Endorsement, no show index
+ *   -DNO_KEY_CHECK Client does not check that its Credential is under the
+ *                  Moderator's configured key (key-partitioning)
+ */
+
+builtins: hashing
+
+functions:
+  pk/1, sign/2, verify/3, true/0,
+  com/3, zkIss/3, verIss/3,
+  prf/3, zkRed/7, verRed/6, mem/2, s0/0, s1/0,
+  bcom/2, bmac/4, cred/4,
+  zkPres/4, verPres/6, ok/0
+
+equations:
+  verify(sign(m, sk), m, pk(sk)) = true,
+  verIss(zkIss(k, ci, r), com(k, ci, r), ci) = true,
+  // Membership abstracted as mem(pk, S): one equation for every position, so
+  // the proof checks never branch on which Anchor issued (see the security
+  // theory for the sound, position-based version).
+  verRed(zkRed(k, r, sign(com(k, ci, r), sk), mem(pk(sk), S), cr, x, d),
+         S, prf(k, cr, x), ci, cr, d) = true,
+  verPres(zkPres(k, cred(k, ok, ctx, sk), cs, bn), sk, k, ctx, cs, bn) = true
+
+restriction InSet:
+  "All a p1 p2 #i. InSet(a, p1, p2) @ #i ==> (a = p1 | a = p2)"
+
+
+/* Keys: generated honestly, then given to the adversary. */
+
+rule Anchor_Setup:
+  [ Fr(~skA) ]
+  -->
+  [ !AnchorPk($A, pk(~skA)), Out(~skA) ]
+
+rule Moderator_Setup:
+  [ Fr(~skM) ]
+  -->
+  [ !ModSk($M, ~skM), Out(~skM) ]
+
+// Clients in one scenario share the same !Config fact, so they see the same
+// configuration (consistency assumed, as in the architecture draft).
+rule Moderator_Config:
+  [ !ModSk(M, skM), !AnchorPk(A1, p1), !AnchorPk(A2, p2) ]
+  -->
+  [ !Config(M, p1, p2) ]
+
+// ctx_red: VOLE-IHAT (anchor protocol) derives it from the Moderator origin,
+// h(<'ctxred', M>). EC-IHAT (-DECIHAT) uses the fixed string
+// "MOLE-EC-IHAT-ctx_red-v1" and has no show index, so the nullifier is a
+// function of the Endorsement only.
+//
+// ModeratorPair: two distinct Moderators (fresh origins) configured with the
+// same Anchor Set, for the cross-Moderator scenario. Distinctness comes from
+// freshness rather than an inequality restriction (Tamarin's diff mode gave
+// spurious attacks with the restriction).
+#ifdef ECIHAT
+rule CtxRed:
+  [ ] --> [ !CtxRed($M, 'MOLE-EC-IHAT-ctx_red-v1', s0) ]
+
+rule ModeratorPair:
+  [ Fr(~m1), Fr(~m2), !AnchorPk(A1, p1), !AnchorPk(A2, p2) ]
+  -->
+  [ !ModPair(~m1, ~m2, 'MOLE-EC-IHAT-ctx_red-v1', 'MOLE-EC-IHAT-ctx_red-v1', p1, p2),
+    Out(<~m1, ~m2>) ]
+#else
+rule CtxRed:
+  [ ] --> [ !CtxRed($M, h(<'ctxred', $M>), s1) ]
+
+rule ModeratorPair:
+  [ Fr(~m1), Fr(~m2), !AnchorPk(A1, p1), !AnchorPk(A2, p2) ]
+  -->
+  [ !ModPair(~m1, ~m2, h(<'ctxred', ~m1>), h(<'ctxred', ~m2>), p1, p2),
+    Out(<~m1, ~m2>) ]
+#endif
+
+/* Endorsement grant; the adversary is the Anchor. */
+
+rule Client_GrantRequest:
+  [ Fr(~K), Fr(~r), !AnchorPk(A, pkA) ]
+  -->
+  [ GrantPending($C, pkA, ~K, ~r),
+    Out(<A, com(~K, 'ctxiss', ~r), zkIss(~K, 'ctxiss', ~r)>) ]
+
+rule Client_GrantFinalize:
+  // The Client accepts only a valid signature under the Anchor key it asked
+  // (pattern match instead of an Eq restriction: same traces, easier proofs).
+  [ GrantPending(C, pk(skA), K, r), In(sign(com(K, 'ctxiss', r), skA)) ]
+  -->
+  [ Endorsement(C, pk(skA), K, r, sign(com(K, 'ctxiss', r), skA)) ]
+
+#ifdef P_GRANT
+// Two Clients, one endorsed by each Anchor of the set. Which redemption
+// belongs to which grant is swapped between the two sides.
+rule Redeem_Swap:
+  let b1  = bcom(~kc1, ~rb1)
+      b2  = bcom(~kc2, ~rb2)
+      d1  = h(<'redeem-issue', M, b1>)
+      d2  = h(<'redeem-issue', M, b2>)
+      KL  = diff(K1, K2)
+      rL = diff(r1, r2)
+      sL = diff(sg1, sg2)
+      KR  = diff(K2, K1)
+      rR = diff(r2, r1)
+      sR = diff(sg2, sg1)
+  in
+  [ Endorsement(C1, p1, K1, r1, sg1), Endorsement(C2, p2, K2, r2, sg2),
+    !Config(M, p1, p2), !CtxRed(M, cr, i2),
+    Fr(~kc1), Fr(~rb1), Fr(~kc2), Fr(~rb2) ]
+  -->
+  [ Out(<M, prf(KL, cr, s0), zkRed(KL, rL, sL, mem(diff(p1, p2), <p1, p2>), cr, s0, d1), b1>),
+    Out(<M, prf(KR, cr, s0), zkRed(KR, rR, sR, mem(diff(p2, p1), <p1, p2>), cr, s0, d2), b2>) ]
+#endif
+
+#ifdef P_CROSS
+// Both Endorsements are redeemed at M1. At M2, each side redeems one of them:
+// the same one (left) or the other one (right).
+rule Redeem_CrossModerator:
+  let b1 = bcom(~kc1, ~rb1)
+      b2 = bcom(~kc2, ~rb2)
+      b3 = bcom(~kc3, ~rb3)
+      b4 = bcom(~kc4, ~rb4)
+      d1 = h(<'redeem-issue', M1, b1>)
+      d2 = h(<'redeem-issue', M1, b2>)
+      d3 = h(<'redeem-issue', M2, b3>)
+      d4 = h(<'redeem-issue', M2, b4>)
+      KL = diff(K1, K2)
+      rL = diff(r1, r2)
+      sL = diff(sg1, sg2)
+      KR = diff(K2, K1)
+      rR = diff(r2, r1)
+      sR = diff(sg2, sg1)
+  in
+  [ Endorsement(C1, pa, K1, r1, sg1), Endorsement(C2, pb, K2, r2, sg2),
+    !ModPair(M1, M2, c1, c2, p1, p2),
+    Fr(~kc1), Fr(~rb1), Fr(~kc2), Fr(~rb2),
+    Fr(~kc3), Fr(~rb3), Fr(~kc4), Fr(~rb4) ]
+  --[ InSet(pa, p1, p2), InSet(pb, p1, p2) ]->
+  [ Out(<M1, prf(K1, c1, s0), zkRed(K1, r1, sg1, mem(pa, <p1, p2>), c1, s0, d1), b1>),
+    Out(<M1, prf(K2, c1, s0), zkRed(K2, r2, sg2, mem(pb, <p1, p2>), c1, s0, d2), b2>),
+    Out(<M2, prf(KL, c2, s0), zkRed(KL, rL, sL, mem(diff(pa, pb), <p1, p2>), c2, s0, d3), b3>),
+    Out(<M2, prf(KR, c2, s0), zkRed(KR, rR, sR, mem(diff(pb, pa), <p1, p2>), c2, s0, d4), b4>) ]
+
+#endif
+
+#ifdef P_MULTI
+// presentation_limit = 2 at one Moderator: first shows (index 0) of both
+// Endorsements, then second shows (index 1) with the owners swapped.
+rule Redeem_Multishow:
+  let b1 = bcom(~kc1, ~rb1)
+      b2 = bcom(~kc2, ~rb2)
+      b3 = bcom(~kc3, ~rb3)
+      b4 = bcom(~kc4, ~rb4)
+      d1 = h(<'redeem-issue', M, b1>)
+      d2 = h(<'redeem-issue', M, b2>)
+      d3 = h(<'redeem-issue', M, b3>)
+      d4 = h(<'redeem-issue', M, b4>)
+      KL = diff(K1, K2)
+      rL = diff(r1, r2)
+      sL = diff(sg1, sg2)
+      KR = diff(K2, K1)
+      rR = diff(r2, r1)
+      sR = diff(sg2, sg1)
+  in
+  [ Endorsement(C1, pa, K1, r1, sg1), Endorsement(C2, pb, K2, r2, sg2),
+    !Config(M, p1, p2), !CtxRed(M, c, i2),
+    Fr(~kc1), Fr(~rb1), Fr(~kc2), Fr(~rb2),
+    Fr(~kc3), Fr(~rb3), Fr(~kc4), Fr(~rb4) ]
+  --[ InSet(pa, p1, p2), InSet(pb, p1, p2) ]->
+  [ Out(<M, prf(K1, c, s0), zkRed(K1, r1, sg1, mem(pa, <p1, p2>), c, s0, d1), b1>),
+    Out(<M, prf(K2, c, s0), zkRed(K2, r2, sg2, mem(pb, <p1, p2>), c, s0, d2), b2>),
+    Out(<M, prf(KL, c, i2), zkRed(KL, rL, sL, mem(diff(pa, pb), <p1, p2>), c, i2, d3), b3>),
+    Out(<M, prf(KR, c, i2), zkRed(KR, rR, sR, mem(diff(pb, pa), <p1, p2>), c, i2, d4), b4>) ]
+
+#endif
+
+#ifdef P_CRED
+/* Credentials. The adversary is the Moderator (skM public). */
+
+rule Client_IssueRequest:
+  [ Fr(~k), Fr(~rb), !ModSk(M, skM) ]
+  -->
+  [ IssuePending($C, M, skM, ~k, ~rb), Out(<M, bcom(~k, ~rb)>) ]
+#endif
+
+#ifdef NO_KEY_CHECK
+// Client unblinds whatever it receives as long as the state is ok.
+rule Client_IssueFinalize:
+  [ IssuePending(C, M, skM, k, rb), In(bmac(bcom(k, rb), ok, 'ctxcred', sk)) ]
+  -->
+  [ Cred(C, M, k, cred(k, ok, 'ctxcred', sk)) ]
+#else
+// EC-ACT FinalizeIssue verifies the response against the configured pkM.
+rule Client_IssueFinalize:
+  [ IssuePending(C, M, skM, k, rb), In(bmac(bcom(k, rb), ok, 'ctxcred', skM)) ]
+  -->
+  [ Cred(C, M, k, cred(k, ok, 'ctxcred', skM)) ]
+#endif
+
+#ifdef P_CRED
+// Two Clients present under one adversarial spend challenge; who sent which
+// presentation is swapped. Each Client keeps its own replacement request.
+rule Present_Swap:
+  let cs = h(<'2', '1', 'ctxcred', sc>)
+      n1 = bcom(~k1n, ~rb1n)
+      n2 = bcom(~k2n, ~rb2n)
+      kL = diff(k1, k2)
+      cL = diff(c1, c2)
+      nL = diff(n1, n2)
+      kR = diff(k2, k1)
+      cR = diff(c2, c1)
+      nR = diff(n2, n1)
+  in
+  [ Cred(C1, M, k1, c1), Cred(C2, M, k2, c2), In(sc), !ModSk(M, skM),
+    Fr(~k1n), Fr(~rb1n), Fr(~k2n), Fr(~rb2n) ]
+  -->
+  [ Out(<'present', M, sc, kL, zkPres(kL, cL, cs, nL), nL>),
+    Out(<'present', M, sc, kR, zkPres(kR, cR, cs, nR), nR>),
+    IssuePending(C1, M, skM, ~k1n, ~rb1n),
+    IssuePending(C2, M, skM, ~k2n, ~rb2n) ]
+#endif
+
+
+#ifdef P_CRED
+// Unblinding, as a rule rather than an equation (keeps the theory subterm
+// convergent). Whoever holds the blinding factor and the key of a blinded
+// request can unblind a MAC on it; honest Clients never reveal either.
+rule Adv_Unblind:
+  [ In(bmac(bcom(k, rb), st, ctx, sk)), In(rb), In(k) ]
+  -->
+  [ Out(cred(k, st, ctx, sk)) ]
+#endif
+
+end
