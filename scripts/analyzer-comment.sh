@@ -40,7 +40,7 @@ case "$state" in
 esac
 
 if [ "$state" != done ]; then
-  if [ -s "$out/progress.md" ]; then printf '### Progress\n\n'; clip "$out/progress.md" 4000; printf '\n\n'; fi
+  if [ -s "$out/progress.md" ]; then printf '### Progress\n\n'; clip "$out/progress.md" 4000 | sed -e '/^[[:space:]]*$/d' -e 's/^\([^-*]\)/- \1/'; printf '\n\n'; fi
   results="$(cat "$out"/*/progress.txt 2>/dev/null)"
   if [ -n "$results" ]; then printf '### Lemma results so far\n\n```\n%s\n```\n\n' "$(printf '%s\n' "$results" | tail -n 60)"; fi
 fi
