@@ -35,7 +35,7 @@ jobs:
           fi
       - name: Install Tamarin
         if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
-        run: scripts/setup-tamarin.sh
+        run: scripts/setup-tamarin.sh && echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
       - name: Update the model from the drafts diff
         if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
         uses: anthropics/claude-code-action@v1
@@ -53,7 +53,7 @@ jobs:
           claude_args: >-
             --permission-mode acceptEdits
             --max-turns 120
-            --allowedTools "Bash(python3 scripts/run.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"
+            --allowedTools "Bash(mole:*),Bash(python3 scripts/run.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"
       - name: Bump the pin and re-run the fast tier
         id: fast
         if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'

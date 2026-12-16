@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - run: scripts/setup-tamarin.sh
+      - run: scripts/setup-tamarin.sh && echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
       - uses: anthropics/claude-code-action@v1
         with:
           trigger_phrase: "@analyzer"
@@ -40,4 +40,4 @@ jobs:
             --permission-mode acceptEdits
             --max-turns 120
             --append-system-prompt-file .claude/analyzer-prompt.md
-            --allowedTools "Bash(python3 scripts/run.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"
+            --allowedTools "Bash(mole:*),Bash(python3 scripts/run.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"

@@ -1,10 +1,21 @@
 # @analyzer in your fork of the drafts repo
 
 `mole-analyzer.yml` runs the model in this repo against your fork's drafts when
-you write `@analyzer` on an issue, PR, PR review or review comment in the fork.
-On a PR it analyzes the PR head against the pinned drafts. It replies in the
-same thread as `github-actions`, never commits to the fork and never touches
-the upstream repo. Only people with write access to the fork can trigger it.
+the fork's owner or a collaborator writes `@analyzer` in the fork:
+
+- **On an issue** (in its body when opened, or in a comment): Claude writes the
+  spec change the issue asks for, makes the matching model change, runs the
+  security analysis and replies on the issue with "Sound", "Not sound" or "Not
+  shown", the results table, the spec diff and the model patch. The spec change
+  is pushed to the branch `analyzer/issue-<number>` in the fork. Comment
+  `@analyzer` again with changes to update the same branch.
+- **`@analyzer make a PR`** on that issue opens a PR from that branch into the
+  fork's default branch. The reply also has a compare link that does the same.
+- **On a PR** (comment or review comment): Claude analyzes the PR's spec change
+  and replies on the PR. Nothing is pushed.
+
+The model patch is not pushed to this repo; apply it here with `git apply` if
+you want to keep it. Nothing touches the upstream drafts repo.
 
 ## Setup (once)
 
@@ -18,10 +29,18 @@ the upstream repo. Only people with write access to the fork can trigger it.
    Add it to the fork as the Actions secret `MOLE_ANALYSIS_TOKEN`.
 4. Add `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token`)
    as an Actions secret in the fork.
+5. Turn on Issues in the fork (Settings > General > Features); forks start with
+   them off.
+6. For `@analyzer make a PR`, turn on "Allow GitHub Actions to create and approve
+   pull requests" (Settings > Actions > General). The compare link works without it.
 
 ## Testing
 
-Make a branch in the fork, change a draft (for example drop the nonce from
+Open an issue in the fork that describes a change, for example "Bind a fresh
+per-challenge nonce into spend_context so a receipt can't be replayed into a
+second session", and put `@analyzer` in the body or a comment.
+
+For a PR: make a branch in the fork, change a draft (for example drop the nonce from
 spend_context, or change ctx_red), open a PR from that branch to the fork's
 own main, and comment `@analyzer analyze this`. Keep the PR inside the fork:
 a PR to upstream would run upstream's workflows, not yours.

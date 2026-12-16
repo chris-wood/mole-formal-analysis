@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# One entry point for the analysis scripts, so a workflow can allow exactly
+# "mole ..." for Claude whatever its working directory is.
+#   mole run [run.py args]     run lemmas and compare to the baseline
+#   mole watch [watch.py args] diff the drafts against the pin
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  run)   exec python3 "$here/run.py" "$@" ;;
+  watch) exec python3 "$here/watch.py" "$@" ;;
+  *) echo "usage: mole run|watch [args]" >&2; exit 2 ;;
+esac

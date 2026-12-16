@@ -24,7 +24,7 @@ results changed.
 | `scripts/watch.py` | Diffs the drafts against the pin. |
 | `scripts/run.py` | Runs lemmas, compares to the baseline, writes a report. |
 | `.claude/skills/mole-analysis/` | The one analysis procedure used by the daily job and by `@analyzer`. |
-| `fork-setup/` | The `@analyzer` workflow for a fork of the drafts repo. |
+| `fork-setup/` | The `@analyzer` workflow for a fork of the drafts repo: on an issue it proposes the spec and model change and checks soundness; on a PR it analyzes the change. |
 
 ## Flags
 
