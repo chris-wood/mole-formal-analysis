@@ -20,6 +20,7 @@ results changed.
 | `analysis/watched.json` | Draft files whose changes trigger analysis. |
 | `docs/spec-map.md` | Draft section to model rule to lemma. |
 | `docs/findings.md` | Known attacks and the proposed fixes. |
+| `lean/` | Game-based (computational) proofs of the security properties in Lean 4 with VCV-io; see `lean/README.md`. |
 | `scripts/setup-tamarin.sh` | Installs pinned Tamarin 1.10.0 and Maude 3.5.1 (checksums pinned). |
 | `scripts/watch.py` | Diffs the drafts against the pin. |
 | `scripts/run.py` | Runs lemmas, compares to the baseline, writes a report. |
@@ -56,6 +57,7 @@ A timeout is `not_finished` and never a pass.
   here with the pin bump, edits, results and draft issue text. Nothing is posted
   to the drafts repo.
 - `slow.yml`: slow tier, weekly / manual / `slow-tier` label.
+- `lean.yml`: builds the Lean proofs and checks that no theorem uses `sorry`.
 - `analyzer.yml`: `@analyzer` on an issue or PR here. Link a drafts PR or commit
   in the comment to analyze it.
 
@@ -66,4 +68,5 @@ scripts/setup-tamarin.sh
 export PATH="$HOME/.local/mole-tools/bin:$PATH" MAUDE_LIB="$HOME/.local/mole-tools/maude"
 python3 scripts/run.py --tier fast
 python3 scripts/watch.py
+cd lean && lake exe cache get && lake build   # Lean proofs
 ```

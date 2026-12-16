@@ -1,0 +1,15 @@
+name = "MoleGames"
+defaultTargets = ["MoleGames"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+linter.unusedSectionVars = false
+
+[[require]]
+name = "VCVio"
+git = "https://github.com/Verified-zkEVM/VCV-io"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "MoleGames"

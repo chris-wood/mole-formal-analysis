@@ -60,3 +60,24 @@ witness is gone, while the sanity trace (a receipt accepted end to end) still
 exists. S10 under the fixes is not proved yet: Tamarin found no attack but did
 not finish in 15 minutes (Dec 15), so `fixed.S10` sits in the slow tier as an
 open run. These are results in the shortcut model; see `analysis/runs.json`.
+
+## Game-based proofs (Lean, `lean/`)
+
+A computational model of the VOLE schemes and the HTTP moderation draft, with
+game-based proofs in Lean 4 (VCV-io). HMAC, VOLE-IHAT and VOLE-ACT are abstract
+schemes and each bound is against a named assumption; see `lean/README.md` for
+the table and the modeling narrowings (one Moderator, no corruption, idealized
+presentation in the moderation game).
+
+- Proved: S1/S2 and S3a/S3b (VOLE-IHAT one-more and non-malleability; S3 also
+  needs challenge_digest injective), S4 with H2 counted (VOLE-ACT one-more),
+  S5 (probability 0), S7, S10b (HMAC unforgeability).
+- Fixes proved: S8 under `FIX_SPEND_NONCE` (HMAC tag collisions), S9 with
+  per-RP keys or `FIX_ORIGIN`, and S10 under `FIX_ZERO_DEFAULT` +
+  `FIX_ONE_UPDATE` (HMAC unforgeability). This settles, in the narrower
+  computational model, the S10-under-fixes case that Tamarin hasn't finished.
+  The S10 fix through `FIX_SPEND_NONCE` alone is not proved.
+- Attacks: the receipt replay (S8), shared-key cross-RP receipt (S9) and
+  client finalize (S10) adversaries win with probability 1 against the draft
+  with the fix off, for any MAC and any key.
+- Not covered: H1, full per-credential S6, and the privacy properties.

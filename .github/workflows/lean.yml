@@ -1,0 +1,40 @@
+# Builds the Lean game-based proofs and checks that no theorem relies on `sorry` or an extra axiom.
+name: Lean proofs
+on:
+  pull_request:
+    paths: ["lean/**", ".github/workflows/lean.yml"]
+  push:
+    branches: [main]
+    paths: ["lean/**", ".github/workflows/lean.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: lean
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: lean/.lake
+          key: lake-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-
+      - name: Mathlib cache
+        run: lake exe cache get
+      - name: Build
+        run: lake build
+      - name: Check axioms
+        run: |
+          lake env lean scripts/CheckAxioms.lean | tee axioms.txt
+          test "$(grep -c "depends on axioms" axioms.txt)" -eq "$(grep -c '^#print axioms' scripts/CheckAxioms.lean)"
+          if grep -v "depends on axioms: \[propext, Classical.choice, Quot.sound\]$" axioms.txt | grep -q .; then
+            echo "A theorem uses sorry or a nonstandard axiom" >&2; exit 1
+          fi
