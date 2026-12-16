@@ -1,7 +1,7 @@
 {
   "repo": "https://github.com/Moderation-of-unLinkable-Endorsements/internet-drafts.git",
   "branch": "main",
-  "commit": "7440ecb414ed48457461feefb6271f4db60b85e6",
-  "commit_date": "2026-12-14",
+  "commit": "9a2d0d758e0e2c2c90ec7727f06d7f2ebeebc7d4",
+  "commit_date": "2026-12-15",
   "note": "Drafts commit the model in model/ was built from. Bumped only by a merged PR that updates the model for the new drafts."
 }

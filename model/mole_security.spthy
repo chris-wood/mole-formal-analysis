@@ -173,12 +173,13 @@ rule Client_GrantFinalize:
 /* Redeem & Issue (moderator-protocol "Issuance" + anchor-protocol)    */
 /* ------------------------------------------------------------------ */
 
-// ctx_red = H("MOLE-VOLE-IHAT-ctx_red-v1" || moderator_origin)
-// challenge_digest = H("MOLE-Redemption-Issuance-v1" || moderator_origin || issuance_request)
+// redemption_context (ctx_red) = H("MOLE-Endorsement-Redemption-Context-v1" || 0x00 || len || moderator_origin)[0:16]
+// challenge_digest = H("MOLE-Redemption-Issuance-v1" || 0x00 || redemption_context || len || issuance_request)
+// The digest now covers ctx_red instead of the origin; the origin stays bound through ctx_red.
 rule Client_Redeem:
   let cr   = h(<'ctxred', M>)
       breq = bcom(~kc, ~rb)
-      d    = h(<'redeem-issue', M, breq>)
+      d    = h(<'redeem-issue', cr, breq>)
       nf   = prf(K, cr, idx)
   in
   [ !Endorsement(C, A, K, r, s), !Config(M, A1, A2, p1, p2), !ShowIdx(idx),
@@ -190,7 +191,7 @@ rule Client_Redeem:
 
 rule Moderator_RedeemIssue:
   let cr = h(<'ctxred', M>)
-      d  = h(<'redeem-issue', M, breq>)
+      d  = h(<'redeem-issue', cr, breq>)
       nf = prf(K, cr, x)
       pf = zkRed(K, r, sign(com(K, 'ctxiss', r), sk), <p1, p2>, cr, x, d)
   in

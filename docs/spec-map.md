@@ -14,7 +14,7 @@ Security model: `model/mole_security.spthy`. Privacy model: `model/mole_privacy.
 | VOLE-IHAT Endorsement Protocol: Client-to-Anchor Request {#vole-ihat-request} | `Client_GrantRequest` (`com/3`, `zkIss/3`, ctx_iss = `'ctxiss'`) | H1, S1 |
 | Anchor-to-Client Response {#vole-ihat-response} | `Anchor_Grant` | S1 |
 | Finalization {#vole-ihat-finalization} | `Client_GrantFinalize` | H1 |
-| Presentation Creation {#presentation-creation} | `Client_Redeem`: ctx_red = `h(<'ctxred', M>)`, challenge_digest = `h(<'redeem-issue', M, breq>)`, nullifier `prf(K, ctx_red, show_index)` | S2, S3a, S3b; privacy P_GRANT, P_CROSS, P_MULTI |
+| Endorsement Presentation {#endorsement-presentation}; Presentation Creation {#vole-ihat-presentation} (derivation of ctx_red and challenge_digest moved to the Moderator draft, Issuance) | `Client_Redeem`: ctx_red = `h(<'ctxred', M>)`, challenge_digest = `h(<'redeem-issue', ctx_red, breq>)` (security model; the privacy model still uses M, equivalent), nullifier `prf(K, ctx_red, show_index)` | S2, S3a, S3b; privacy P_GRANT, P_CROSS, P_MULTI |
 | Presentation Verification {#presentation-verification} | `Moderator_RedeemIssue` (`verRed` equations, `PkInSet`, nullifier store `Unique(<'nf', M, nf>)`) | S1, S2 |
 | VOLE-AT, Longfellow, POST content | not modeled | |
 
@@ -33,7 +33,7 @@ Security model: `model/mole_security.spthy`. Privacy model: `model/mole_privacy.
 |---|---|---|
 | Moderator Configuration (resource, format, consistency) | `Moderator_Config` (one config per Moderator, same for all Clients) | privacy (consistency assumed) |
 | Spend Challenge; Spend Context {#spend-context} | `RP_SpendChallenge`: `rmac(<'spend', M, '2', '1', n, o>, k)`; flags FIX_SPEND_NONCE, FIX_ORIGIN; `RP_Setup` / `SHARED_RP_KEY` | S8, S9 |
-| Issuance | `Client_Redeem`, `Moderator_RedeemIssue`, `Client_IssueFinalize` (`bcom`, `bmac`, `cred`) | S3a, S3b, H2 |
+| Issuance (ctx_red / challenge_digest derivation; `endorsements` policy; `initial_balance` not modeled) | `Client_Redeem`, `Moderator_RedeemIssue`, `Client_IssueFinalize` (`bcom`, `bmac`, `cred`) | S3a, S3b, H2 |
 | Presentation | `Client_Present`, `Moderator_Present_ImmediateUpdate`, `Moderator_Present_Deferred` (`zkPres`, `verPres`, nullifier store `Unique(<'cnf', M, k>)`) | S4, S5, S6, S7 |
 | Receipts {#receipts} | receipt `<nfk(k), rmac(<sc, nfk(k), o>, kRM)>`; `RP_AcceptReceipt`; `Client_GotReceipt_*` | S7, S8, S9 |
 | Update: Relying Party Initiated {#rp-initiated-update} | `RP_Refund_Grant`, `RP_Refund_Revoke`, `Client_Finalize_RPInitiated`, `Moderator_Finalize_WithContext` | S10, S10b |
