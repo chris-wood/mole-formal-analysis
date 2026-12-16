@@ -165,6 +165,11 @@ def main():
     out = Path(a.out)
     (out / "logs").mkdir(parents=True, exist_ok=True)
 
+    # progress.txt grows one line per finished run, for anyone following along.
+    progress = out / "progress.txt"
+    with progress.open("a") as fh:
+        fh.write(f"started {len(runs)} runs ({a.tier} tier{', only ' + a.only if a.only else ''})\n")
+
     results = []
     with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
         futs = {ex.submit(run_one, r, a.tamarin, out / "logs", a.timeout_scale): r for r in runs}
@@ -173,7 +178,10 @@ def main():
             res = f.result()
             res["status"] = classify(run, res)
             results.append(res)
-            print(f"{res['status']:>28}  {run['id']}: {res['verdict']} ({res['seconds']}s)", flush=True)
+            line = f"{res['status']:>28}  {run['id']}: {res['verdict']} ({res['seconds']}s)"
+            print(line, flush=True)
+            with progress.open("a") as fh:
+                fh.write(line.strip() + "\n")
 
     order = {r["id"]: i for i, r in enumerate(runs)}
     results.sort(key=lambda r: order[r["id"]])

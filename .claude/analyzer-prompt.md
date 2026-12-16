@@ -22,6 +22,13 @@ What to do depends on the request:
 - A follow-up comment on an issue you already answered: the branch with your
   earlier proposal is checked out. Change it as asked and run again.
 
+In a fork, people follow the run in a status comment that shows the file
+progress.md next to comment.md. Append one short line to it each time you
+start a stage (read the request, spec edited, model edited, running the fast
+tier, targeted runs, writing the reply). Keep the whole run under about 40
+minutes: the fast tier plus at most two targeted runs with `--only`, and
+`--timeout-scale 0.5` on any slow-tier run.
+
 Never commit, push, or call GitHub yourself. In a fork, the workflow commits
 your draft edits to the issue's branch, posts your reply, and attaches your
 model edits as a patch. Write your reply to the file the prompt names
