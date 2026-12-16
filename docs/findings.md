@@ -64,20 +64,35 @@ open run. These are results in the shortcut model; see `analysis/runs.json`.
 ## Game-based proofs (Lean, `lean/`)
 
 A computational model of the VOLE schemes and the HTTP moderation draft, with
-game-based proofs in Lean 4 (VCV-io). HMAC, VOLE-IHAT and VOLE-ACT are abstract
-schemes and each bound is against a named assumption; see `lean/README.md` for
-the table and the modeling narrowings (one Moderator, no corruption, idealized
-presentation in the moderation game).
+game-based proofs in Lean 4 (VCV-io) of every goal above. HMAC, VOLE-IHAT and
+VOLE-ACT are abstract schemes and each bound is against a named assumption;
+see `lean/README.md` for the table, the assumptions and where the model is
+narrower than Tamarin's. The model has several Moderators and RP key
+compromise, as Tamarin's does.
 
-- Proved: S1/S2 and S3a/S3b (VOLE-IHAT one-more and non-malleability; S3 also
-  needs challenge_digest injective), S4 with H2 counted (VOLE-ACT one-more),
-  S5 (probability 0), S7, S10b (HMAC unforgeability).
+- Proved: H1 and S1 to S3b (VOLE-IHAT simulation, one-more and
+  non-malleability; S3 also needs challenge_digest injective), S4 with H2
+  counted and full per-Credential S6 (VOLE-ACT one-more and honest-nullifier
+  unforgeability), S5 per Moderator (probability 0), S7 and S10b (HMAC
+  unforgeability, with the leaked-key escapes).
+- Privacy proved: P_GRANT, P_CROSS and P_MULTI for VOLE-IHAT (one
+  indistinguishability game, bound: twice the VOLE-IHAT simulation
+  advantage), and P_CRED (twice the VOLE-ACT simulation advantage). Tamarin
+  has not finished P_CROSS, P_MULTI or P_CRED; the Lean results settle them
+  under those assumptions, which the drafts do not yet prove.
+- P_CRED caveat: the proof retires the two challenge Clients afterwards. A
+  Moderator that answers one replacement request well and the other badly
+  can later see which Client still presents (selective-failure tagging). The
+  update chain allows this as drafted, and the Client can notice it but not
+  stop it. Neither model covers it.
 - Fixes proved: S8 under `FIX_SPEND_NONCE` (HMAC tag collisions), S9 with
   per-RP keys or `FIX_ORIGIN`, and S10 under `FIX_ZERO_DEFAULT` +
-  `FIX_ONE_UPDATE` (HMAC unforgeability). This settles, in the narrower
-  computational model, the S10-under-fixes case that Tamarin hasn't finished.
-  The S10 fix through `FIX_SPEND_NONCE` alone is not proved.
+  `FIX_ONE_UPDATE` (HMAC unforgeability). This settles, in the computational
+  model, the S10-under-fixes case Tamarin hasn't finished. The S10 fix
+  through `FIX_SPEND_NONCE` alone is not proved.
 - Attacks: the receipt replay (S8), shared-key cross-RP receipt (S9) and
   client finalize (S10) adversaries win with probability 1 against the draft
   with the fix off, for any MAC and any key.
-- Not covered: H1, full per-credential S6, and the privacy properties.
+- Not covered: EC-IHAT and EC-ACT (dropped), so finding 4 is Tamarin only.
+  The moderation game idealizes presentations and the credential game proves
+  their soundness separately; the two are not composed into one game.

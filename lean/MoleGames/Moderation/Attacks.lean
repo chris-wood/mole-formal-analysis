@@ -13,16 +13,16 @@ open OracleComp OracleSpec ENNReal
 
 namespace MoleGames.Moderation
 
-variable {R N T : Type}
+variable {M R N T : Type}
 
 /-- Ask the honest parties one query. -/
-def ask (q : Query R N T) : OracleComp (Spec R N T) (Answer R N T) :=
-  (Spec R N T).query q
+def ask (q : Query M R N T) : OracleComp (Spec M R N T) (Answer R N T) :=
+  (Spec M R N T).query q
 
 /-- S8 attack (receipt replay across sessions): open two sessions at RP `r`, present once, and
 send the one receipt to both sessions. Without `FIX_SPEND_NONCE` both sessions carry the same
 spend context, so both accept. -/
-def replayAttacker (r : R) (nf : N) : OracleComp (Spec R N T) Unit := do
+def replayAttacker (r : R) (nf : N) : OracleComp (Spec M R N T) Unit := do
   let a1 ← ask (.challenge r)
   let a2 ← ask (.challenge r)
   match a1, a2 with
@@ -40,7 +40,7 @@ def replayAttacker (r : R) (nf : N) : OracleComp (Spec R N T) Unit := do
 adversary presents its spend context to the Moderator as if it were for RP `r1`; the receipt the
 Moderator issues for `r1` is accepted by `r2`. Without `FIX_ORIGIN` neither the spend context
 nor the receipt names the RP. -/
-def crossRPAttacker (r1 r2 : R) (nf : N) : OracleComp (Spec R N T) Unit := do
+def crossRPAttacker (r1 r2 : R) (nf : N) : OracleComp (Spec M R N T) Unit := do
   let a ← ask (.challenge r2)
   match a with
   | Answer.spendChallenge sid n o sc => do
@@ -53,9 +53,9 @@ def crossRPAttacker (r1 r2 : R) (nf : N) : OracleComp (Spec R N T) Unit := do
   | _ => pure ()
 
 /-- S10 attack (client finalize skips the RP's revoke): present with a deferred update, let the
-RP accept and revoke, then ask the Moderator for the update with no refund context. Without
-`FIX_ZERO_DEFAULT` the Moderator issues an `ok` update. -/
-def finalizeAttacker (r : R) (nf : N) : OracleComp (Spec R N T) Unit := do
+RP accept and revoke, then ask the Moderator `m` of RP `r` for the update with no refund
+context. Without `FIX_ZERO_DEFAULT` the Moderator issues an `ok` update. -/
+def finalizeAttacker (r : R) (m : M) (nf : N) : OracleComp (Spec M R N T) Unit := do
   let a ← ask (.challenge r)
   match a with
   | Answer.spendChallenge sid n o sc => do
@@ -64,24 +64,26 @@ def finalizeAttacker (r : R) (nf : N) : OracleComp (Spec R N T) Unit := do
     | Answer.receipt rc => do
       let _ ← ask (.accept sid rc)
       let _ ← ask (.refund sid .blocked)
-      let _ ← ask (.finalizeDefault rc)
+      let _ ← ask (.finalizeDefault m rc)
       pure ()
     | _ => pure ()
   | _ => pure ()
 
 /-! ## Every run of each attack breaks its property, for every choice of keys -/
 
-variable [DecidableEq R] [DecidableEq N] [DecidableEq T] {I K : Type} [DecidableEq I]
+variable [DecidableEq M] [DecidableEq R] [DecidableEq N] [DecidableEq T] {I K : Type}
+  [DecidableEq I]
 variable (sch : MacScheme I K (Msg R N T) T) (ks : I → K) (fx : Fixes) (keyOf : R → I)
+  (mk : I → M)
 
 /-- Without `FIX_SPEND_NONCE`, the replay attack makes two RP sessions accept one receipt. -/
 theorem replay_breaks_S8 (r : R) (nf : N) (hfix : fx.spendNonce = false)
     (z : (Unit × ModState R N T) × MacState I (Msg R N T) T)
     (hz : z ∈ support ((simulateQ (macImpl sch ks)
-      (reduction fx keyOf (replayAttacker r nf))).run MacState.init)) :
+      (reduction fx keyOf mk (replayAttacker r nf))).run MacState.init)) :
     ¬ S8 z.1.2.log := by
   simp [reduction, replayAttacker, ask, modImpl, challengeImpl, presentImpl, acceptImpl,
-    ModState.init, nonceOf, hfix] at hz
+    ModState.init, nonceOf, hfix, nfUsed] at hz
   subst hz
   simp [S8, rpAccKeys]
 
@@ -91,23 +93,25 @@ theorem crossRP_breaks_S9 (r1 r2 : R) (nf : N) (hne : r1 ≠ r2) (hkey : keyOf r
     (hfix : fx.origin = false)
     (z : (Unit × ModState R N T) × MacState I (Msg R N T) T)
     (hz : z ∈ support ((simulateQ (macImpl sch ks)
-      (reduction fx keyOf (crossRPAttacker r1 r2 nf))).run MacState.init)) :
-    ¬ S9 z.1.2.log := by
+      (reduction fx keyOf mk (crossRPAttacker r1 r2 nf))).run MacState.init)) :
+    ¬ S9 keyOf z.1.2.log := by
   simp [reduction, crossRPAttacker, ask, modImpl, challengeImpl, presentImpl, acceptImpl,
-    ModState.init, originOf, hfix, hkey] at hz
+    ModState.init, originOf, hfix, hkey, nfUsed] at hz
   subst hz
-  simp [S9, hne.symm]
+  simp [S9, hne.symm, KeyLeaked]
 
 /-- Without `FIX_ZERO_DEFAULT`, a client-initiated finalize gets an `ok` update for a receipt
 the RP revoked. -/
 theorem finalize_breaks_S10 (r : R) (nf : N) (hfix : fx.zeroDefault = false)
+    (m : M) (hm : mk (keyOf r) = m)
     (z : (Unit × ModState R N T) × MacState I (Msg R N T) T)
     (hz : z ∈ support ((simulateQ (macImpl sch ks)
-      (reduction fx keyOf (finalizeAttacker r nf))).run MacState.init)) :
-    ¬ S10 z.1.2.log := by
+      (reduction fx keyOf mk (finalizeAttacker r m nf))).run MacState.init)) :
+    ¬ S10 keyOf mk z.1.2.log := by
+  subst hm
   simp [reduction, finalizeAttacker, ask, modImpl, challengeImpl, presentImpl, acceptImpl,
-    refundImpl, finalizeDefaultImpl, ModState.init, defaultState, hfix] at hz
+    refundImpl, finalizeDefaultImpl, ModState.init, defaultState, hfix, nfUsed] at hz
   subst hz
-  simp [S10]
+  simp [S10, ModLeaked]
 
 end MoleGames.Moderation

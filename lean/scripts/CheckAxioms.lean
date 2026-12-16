@@ -14,3 +14,7 @@ open MoleGames
 #print axioms Endorsement.S1S2_game
 #print axioms Endorsement.S3_game
 #print axioms Credential.S4_game
+#print axioms Credential.S6_game
+#print axioms Privacy.Endorsement.unlinkability
+#print axioms Privacy.Endorsement.H1_game
+#print axioms Privacy.Credential.cred_unlinkability
