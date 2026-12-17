@@ -91,7 +91,8 @@ deriving DecidableEq
 inductive Phase
   | challenged
   | established (rc : Receipt N T)
-  | decided
+  /-- The RP decided the refund state `st` for the receipt `rc` it accepted. -/
+  | decided (rc : Receipt N T) (st : UState)
 deriving DecidableEq
 
 /-- An RP session. -/
@@ -259,7 +260,7 @@ def refundImpl (sid : ℕ) (st : UState) : ModM I R N T (Answer R N T) := do
       else do
         let t ← (tagQ (keyOf ss.rp) (Msg.refund st rc) : OracleComp (MacSpec I (Msg R N T) T) T)
         set { s with
-          sessions := Function.update s.sessions sid (some { ss with phase := .decided })
+          sessions := Function.update s.sessions sid (some { ss with phase := .decided rc st })
           decided := rc :: s.decided
           log := .rpDecides ss.rp rc st :: s.log }
         return .refundContext st t

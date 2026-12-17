@@ -70,7 +70,10 @@ the parties that key covers; both models state that escape explicitly.
   same Moderator, within `presentation_limit`, can't be linked.
 - **P_CRED, the update chain doesn't link:** the Moderator can't link a
   presentation to the issuance, or to the earlier presentation, that produced
-  the Credential being spent.
+  the Credential being spent. This includes the Moderator answering the
+  replacement requests of the Clients it is trying to tell apart; there the
+  goal needs a rule against selective failure (see `docs/findings.md`,
+  finding 5).
 
 `docs/findings.md` lists which goals hold on the drafts as written, the
 attacks found, and the proposed fixes.

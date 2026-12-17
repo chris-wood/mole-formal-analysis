@@ -8,6 +8,7 @@ open MoleGames
 #print axioms Moderation.S9_game
 #print axioms Moderation.S10_game
 #print axioms Moderation.S10b_game
+#print axioms Moderation.S10_game_nonce
 #print axioms Moderation.replay_game
 #print axioms Moderation.crossRP_game
 #print axioms Moderation.finalize_game
@@ -18,3 +19,13 @@ open MoleGames
 #print axioms Privacy.Endorsement.unlinkability
 #print axioms Privacy.Endorsement.H1_game
 #print axioms Privacy.Credential.cred_unlinkability
+#print axioms Privacy.Credential.selective_failure_links
+#print axioms Composed.S4_game
+#print axioms Composed.S5_game
+#print axioms Composed.S6_game
+#print axioms Composed.S7_game
+#print axioms Composed.S8_game
+#print axioms Composed.S9_game
+#print axioms Composed.S10_game
+#print axioms Composed.S10_game_nonce
+#print axioms Composed.S10b_game

@@ -49,7 +49,7 @@ theorem mem_rpAccKeys {sc : T} {nf : N} {l : List (Event R N T)} :
 end LogFacts
 
 @[simp] theorem MacState.afterVerify_false {X : Type} [DecidableEq X] (q : MacState I X T)
-    (i : I) (m : X) : q.afterVerify i m false = q := by
+    (i : I) (m : X) (t : T) : q.afterVerify i m t false = q := by
   cases q; simp [MacState.afterVerify]
 
 
@@ -75,21 +75,23 @@ theorem noColl_afterTag {s s' : ModState R N T} {q : MState I R N T} {i : I} {m 
     · exact hold.inj e1 he1 e2 he2 heq
 
 theorem noColl_afterVerify {s : ModState R N T} {q : MState I R N T} {i : I} {m : Msg R N T}
-    {b : Bool} (h : q.collided = true ∨ NoColl fx s q) :
-    (q.afterVerify i m b).collided = true ∨ NoColl fx s (q.afterVerify i m b) := by
+    {t : T} {b : Bool} (h : q.collided = true ∨ NoColl fx s q) :
+    (q.afterVerify i m t b).collided = true ∨ NoColl fx s (q.afterVerify i m t b) := by
   rcases h with h | h
   · left; simpa using h
   · right; exact ⟨by simpa using h.inj, h.s8⟩
 
 /-- A tag on a spend context, with the log unchanged, keeps `Good`. -/
 theorem good_afterTag_spend {s s' : ModState R N T} {q : MState I R N T} {i : I} {n : ℕ}
-    {o : Option R} {t : T} (hlog : s'.log = s.log) (h : q.forged = true ∨ Good fx keyOf mk s q) :
+    {o : Option R} {t : T} (hlog : s'.log = s.log)
+    (hsess : ∀ sid ss, s'.sessions sid = some ss → ss.phase = .challenged ∨ s.sessions sid = some ss)
+    (h : q.forged = true ∨ Good fx keyOf mk s q) :
     (q.afterTag i (Msg.spend n o) t).forged = true ∨
       Good fx keyOf mk s' (q.afterTag i (Msg.spend n o) t) := by
   rcases h with h | g
   · left; simpa using h
   · right
-    refine ⟨?_, ?_, hlog ▸ g.acc, hlog ▸ g.upd⟩
+    refine ⟨?_, ?_, hlog ▸ g.acc, hlog ▸ g.upd, ?_⟩
     · intro i' sc nf o' t' he
       simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
         and_false, false_and, false_or] at he
@@ -98,6 +100,10 @@ theorem good_afterTag_spend {s s' : ModState R N T} {q : MState I R N T} {i : I}
       simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
         and_false, false_and, false_or] at he
       rw [hlog]; exact g.refund i' st rc t' he
+    · intro sid ss rc hss hph
+      rcases hsess sid ss hss with hc | hold
+      · rw [hc] at hph; rcases hph with hph | ⟨_, hph⟩ <;> cases hph
+      · exact List.mem_cons_of_mem _ (g.ver sid ss rc hold hph)
 
 theorem inv_challenge (r : R) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
@@ -107,7 +113,7 @@ theorem inv_challenge (r : R) (s : ModState R N T) (q : MState I R N T)
   subst hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
-  refine ⟨⟨?_, ?_, ?_, hB.nodup, hB.used, hB.zero, hB.one, hB.dec⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, hB.nodup, hB.used, hB.zero, hB.one, hB.dec, ?_⟩, ?_, ?_⟩
   · intro sid hsid
     dsimp only at hsid ⊢
     rw [Function.update_of_ne (by omega)]
@@ -129,8 +135,21 @@ theorem inv_challenge (r : R) (s : ModState R N T) (q : MState I R N T)
       rintro rfl
       simp [hB.fresh s.next le_rfl] at hss
     exact ⟨ss, by rw [Function.update_of_ne hne]; exact hss, h1⟩
+  · intro r' rc st he
+    obtain ⟨sid, ss, hss, hph⟩ := hB.dsess r' rc st he
+    have hne : sid ≠ s.next := by
+      rintro rfl
+      simp [hB.fresh s.next le_rfl] at hss
+    exact ⟨sid, ss, by dsimp only; rw [Function.update_of_ne hne]; exact hss, hph⟩
   · exact noColl_afterTag fx hC (fun h => h.s8)
-  · exact good_afterTag_spend fx keyOf mk (s := s) rfl hG
+  · refine good_afterTag_spend fx keyOf mk (s := s) rfl (fun sid ss hss => ?_) hG
+    dsimp only at hss
+    by_cases hsid : sid = s.next
+    · subst hsid
+      simp only [Function.update_self, Option.some.injEq] at hss
+      exact Or.inl (by rw [← hss])
+    · rw [Function.update_of_ne hsid] at hss
+      exact Or.inr hss
 
 theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n : ℕ} {sc : T}
     {nf : N} {t : T} (pre : List (Event R N T)) (h : Inv fx keyOf mk s q)
@@ -139,7 +158,7 @@ theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n :
     (hnext : s'.next = s.next) (hsess : s'.sessions = s.sessions)
     (hused : s'.usedNf = (r, nf) :: s.usedNf) (hdec : s'.decided = s.decided)
     (hlog : s'.log = pre ++ Event.receiptIssued r ⟨nf, t⟩ :: Event.presAccept r nf sc :: s.log) :
-    Inv fx keyOf mk s' ((q.afterVerify (keyOf r) (Msg.spend n (originOf fx r)) true).afterTag
+    Inv fx keyOf mk s' ((q.afterVerify (keyOf r) (Msg.spend n (originOf fx r)) sc true).afterTag
       (keyOf r) (Msg.receipt sc nf (originOf fx r)) t) := by
   obtain ⟨hB, hC, hG⟩ := h
   have hsub : ∀ e ∈ s.log, e ∈ s'.log := by
@@ -151,7 +170,7 @@ theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n :
     rw [hlog]; rcases hpre with rfl | rfl <;> simp
   have hkeys : rpAccKeys s'.log = rpAccKeys s.log := by
     rw [hlog]; rcases hpre with rfl | rfl <;> simp
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · rw [hsess, hnext]; exact hB.fresh
   · intro sid ss hss
     rw [hsess] at hss
@@ -188,15 +207,19 @@ theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n :
     rw [hdec]
     rcases hmem _ he with he | he | he | he <;> try cases he
     exact hB.dec r' rc st he
+  · intro r' rc st he
+    rw [hsess]
+    rcases hmem _ he with he | he | he | he <;> try cases he
+    exact hB.dsess r' rc st he
   · exact noColl_afterTag fx (noColl_afterVerify fx hC) (fun h => hkeys ▸ h.s8)
-  · by_cases hf : ((q.afterVerify (keyOf r) (Msg.spend n (originOf fx r)) true).afterTag
+  · by_cases hf : ((q.afterVerify (keyOf r) (Msg.spend n (originOf fx r)) sc true).afterTag
       (keyOf r) (Msg.receipt sc nf (originOf fx r)) t).forged = true
     · exact Or.inl hf
     · right
       rw [MacState.afterTag_forged] at hf
       obtain ⟨hq, -⟩ := MacState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
       have g : Good fx keyOf mk s q := hG.resolve_left (by simp [hq])
-      refine ⟨?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro i sc' nf' o t' he
         simp only [MacState.afterTag_tagged, MacState.afterVerify_tagged, List.mem_cons,
           Prod.mk.injEq, Msg.receipt.injEq] at he
@@ -213,6 +236,10 @@ theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n :
         · exact Or.inr (KeyLeaked.mono keyOf hsub hl)
       · rw [hlog]; rcases hpre with rfl | rfl <;> simp [AccOK, g.acc]
       · rw [hlog]; rcases hpre with rfl | rfl <;> simp [S10b] <;> exact g.upd
+      · intro sid ss rc hss hph
+        rw [hsess] at hss
+        simp only [MacState.afterTag_tagged, MacState.afterVerify_tagged]
+        exact List.mem_cons_of_mem _ (g.ver sid ss rc hss hph)
 
 theorem inv_present (r : R) (n : ℕ) (o : Option R) (sc : T) (nf : N) (d : Bool)
     (s : ModState R N T) (q : MState I R N T) (h : Inv fx keyOf mk s q)
@@ -256,7 +283,7 @@ theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MSta
   have hlt : sid < s.next := by
     by_contra hge
     simp [hB.fresh sid (by omega)] at hs
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro sid' hsid'
     dsimp only at hsid' ⊢
     rw [Function.update_of_ne (by omega)]
@@ -293,8 +320,17 @@ theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MSta
   · intro r' rc' st he
     simp only [List.mem_cons, reduceCtorEq, false_or] at he
     exact hB.dec r' rc' st he
+  · intro r' rc' st he
+    simp only [List.mem_cons, reduceCtorEq, false_or] at he
+    obtain ⟨sid', ss', hss', hph'⟩ := hB.dsess r' rc' st he
+    have hne : sid' ≠ sid := by
+      rintro rfl
+      rw [hs, Option.some.injEq] at hss'
+      subst hss'
+      rw [hp] at hph'; cases hph'
+    exact ⟨sid', ss', by dsimp only; rw [Function.update_of_ne hne]; exact hss', hph'⟩
   · rcases noColl_afterVerify fx (s := s) (i := keyOf ss.rp)
-      (m := Msg.receipt ss.sc rc.nf ss.o) (b := true) hC with hc | hn
+      (m := Msg.receipt ss.sc rc.nf ss.o) (t := rc.tag) (b := true) hC with hc | hn
     · exact Or.inl hc
     · right
       refine ⟨hn.inj, fun h8 => ?_⟩
@@ -314,16 +350,16 @@ theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MSta
       rw [hn1, hn2] at this
       simp [nonceOf, h8] at this
       exact hne this.1.symm
-  · by_cases hf : (q.afterVerify (keyOf ss.rp) (Msg.receipt ss.sc rc.nf ss.o) true).forged = true
+  · by_cases hf : (q.afterVerify (keyOf ss.rp) (Msg.receipt ss.sc rc.nf ss.o) rc.tag true).forged = true
     · exact Or.inl hf
     · right
       obtain ⟨hq, hin⟩ := MacState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
       have g : Good fx keyOf mk s q := hG.resolve_left (by simp [hq])
-      obtain ⟨⟨i, m, t⟩, he, rfl, rfl⟩ := hin rfl
+      have he := hin rfl
       obtain ⟨-, hso, -⟩ := hB.sess sid ss hs
       have hsub : ∀ e ∈ s.log, e ∈ Event.rpAccept ss.rp sid ss.sc rc.nf :: s.log :=
         fun e he => List.mem_cons_of_mem _ he
-      refine ⟨?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro i sc nf o t he
         rcases g.rcpt i sc nf o t (by simpa using he) with ⟨r2, h1, h2, h3⟩ | hl
         · exact Or.inl ⟨r2, h1, h2, List.mem_cons_of_mem _ h3⟩
@@ -337,6 +373,17 @@ theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MSta
         · exact Or.inl ⟨r2, h1, by rw [h2, hso], h3⟩
         · exact Or.inr hl
       · exact ⟨trivial, g.upd⟩
+      · intro sid' ss' rc' hss' hph'
+        simp only [MacState.afterVerify_tagged]
+        dsimp only at hss'
+        by_cases hne : sid' = sid
+        · subst hne
+          simp only [Function.update_self, Option.some.injEq] at hss'
+          subst hss'
+          rcases hph' with hph' | ⟨_, hph'⟩ <;> cases hph'
+          exact he
+        · rw [Function.update_of_ne hne] at hss'
+          exact g.ver sid' ss' rc' hss' hph'
 
 theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
@@ -359,7 +406,7 @@ theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I 
   have hlt : sid < s.next := by
     by_contra hge
     simp [hB.fresh sid (by omega)] at hs
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro sid' hsid'
     dsimp only at hsid' ⊢
     rw [Function.update_of_ne (by omega)]
@@ -402,11 +449,22 @@ theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I 
     rcases he with ⟨rfl, rfl, rfl⟩ | he
     · exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (hB.dec r' rc' st' he)
+  · intro r' rc' st' he
+    simp only [List.mem_cons, Event.rpDecides.injEq] at he
+    rcases he with ⟨rfl, rfl, rfl⟩ | he
+    · exact ⟨sid, _, Function.update_self .., rfl⟩
+    · obtain ⟨sid', ss', hss', hph'⟩ := hB.dsess r' rc' st' he
+      have hne : sid' ≠ sid := by
+        rintro rfl
+        rw [hs, Option.some.injEq] at hss'
+        subst hss'
+        rw [hph] at hph'; cases hph'
+      exact ⟨sid', ss', by dsimp only; rw [Function.update_of_ne hne]; exact hss', hph'⟩
   · exact noColl_afterTag fx hC (fun h => by simpa using h.s8)
   · rcases hG with hf | g
     · left; simpa using hf
     · right
-      refine ⟨?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro i sc nf o t he
         simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
           and_false, false_and, false_or] at he
@@ -423,6 +481,18 @@ theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I 
           · exact Or.inr (KeyLeaked.mono keyOf (fun e he => List.mem_cons_of_mem _ he) hl)
       · exact ⟨trivial, g.acc⟩
       · exact ⟨trivial, g.upd⟩
+      · intro sid' ss' rc' hss' hph'
+        simp only [MacState.afterTag_tagged]
+        refine List.mem_cons_of_mem _ ?_
+        dsimp only at hss'
+        by_cases hne : sid' = sid
+        · subst hne
+          simp only [Function.update_self, Option.some.injEq] at hss'
+          subst hss'
+          rcases hph' with hph' | ⟨_, hph'⟩ <;> cases hph'
+          exact g.ver sid' ss rc hs (Or.inl hph)
+        · rw [Function.update_of_ne hne] at hss'
+          exact g.ver sid' ss' rc' hss' hph'
 
 theorem inv_finalize (m : M) (rc : Receipt N T) (st : UState) (t : T) (s : ModState R N T)
     (q : MState I R N T) (h : Inv fx keyOf mk s q)
@@ -439,7 +509,7 @@ theorem inv_finalize (m : M) (rc : Receipt N T) (st : UState) (t : T) (s : ModSt
   subst hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
-  refine ⟨⟨hB.fresh, fun sid ss hss => by simpa using hB.sess sid ss hss, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+  refine ⟨⟨hB.fresh, fun sid ss hss => by simpa using hB.sess sid ss hss, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     ?_, ?_⟩
   · intro r' sid sc nf he
     simp only [List.mem_cons, reduceCtorEq, false_or] at he
@@ -458,20 +528,23 @@ theorem inv_finalize (m : M) (rc : Receipt N T) (st : UState) (t : T) (s : ModSt
   · intro r' rc' st' he
     simp only [List.mem_cons, reduceCtorEq, false_or] at he
     exact hB.dec r' rc' st' he
-  · rcases noColl_afterVerify fx (s := s) (i := keyOf p.1) (m := Msg.refund st rc) (b := true)
+  · intro r' rc' st' he
+    simp only [List.mem_cons, reduceCtorEq, false_or] at he
+    exact hB.dsess r' rc' st' he
+  · rcases noColl_afterVerify fx (s := s) (i := keyOf p.1) (m := Msg.refund st rc) (t := t) (b := true)
       hC with hc | hn
     · exact Or.inl hc
     · exact Or.inr ⟨hn.inj, fun h8 => by simpa using hn.s8 h8⟩
-  · by_cases hf : (q.afterVerify (keyOf p.1) (Msg.refund st rc) true).forged = true
+  · by_cases hf : (q.afterVerify (keyOf p.1) (Msg.refund st rc) t true).forged = true
     · exact Or.inl hf
     · right
       obtain ⟨hq, hin⟩ := MacState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
       have g : Good fx keyOf mk s q := hG.resolve_left (by simp [hq])
-      obtain ⟨⟨i, m, t'⟩, he, rfl, rfl⟩ := hin rfl
+      have he := hin rfl
       have hsub : ∀ e ∈ s.log,
           e ∈ Event.updateFromRP p.1 rc st :: Event.updateIssued p.1 rc st :: s.log :=
         fun e he => by simp [he]
-      refine ⟨?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, fun sid ss rc' hss hph => by simpa using g.ver sid ss rc' hss hph⟩
       · intro i sc nf o t he
         rcases g.rcpt i sc nf o t (by simpa using he) with ⟨r2, h1, h2, h3⟩ | hl
         · exact Or.inl ⟨r2, h1, h2, by simp [h3]⟩
@@ -499,7 +572,7 @@ theorem inv_finalizeDefault (m : M) (rc : Receipt N T) (s : ModState R N T) (q :
   subst hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
-  refine ⟨⟨hB.fresh, hB.sess, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨hB.fresh, hB.sess, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro r' sid sc nf he
     simp only [List.mem_cons, reduceCtorEq, false_or] at he
     exact hB.acc r' sid sc nf he
@@ -516,13 +589,16 @@ theorem inv_finalizeDefault (m : M) (rc : Receipt N T) (s : ModState R N T) (q :
   · intro r' rc' st' he
     simp only [List.mem_cons, reduceCtorEq, false_or] at he
     exact hB.dec r' rc' st' he
+  · intro r' rc' st' he
+    simp only [List.mem_cons, reduceCtorEq, false_or] at he
+    exact hB.dsess r' rc' st' he
   · rcases hC with hc | hn
     · exact Or.inl hc
     · exact Or.inr ⟨hn.inj, fun h8 => by simpa using hn.s8 h8⟩
   · rcases hG with hf | g
     · exact Or.inl hf
     · right
-      refine ⟨?_, ?_, ⟨trivial, trivial, g.acc⟩, ⟨trivial, trivial, g.upd⟩⟩
+      refine ⟨?_, ?_, ⟨trivial, trivial, g.acc⟩, ⟨trivial, trivial, g.upd⟩, g.ver⟩
       · intro i sc nf o t he
         rcases g.rcpt i sc nf o t he with ⟨r2, h1, h2, h3⟩ | hl
         · exact Or.inl ⟨r2, h1, h2, by simp [h3]⟩
@@ -541,7 +617,7 @@ theorem inv_corrupt (r : R) (s : ModState R N T) (q : MState I R N T)
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
   have hsub : ∀ e ∈ s.log, e ∈ Event.corruptRP r :: s.log := fun e he => List.mem_cons_of_mem _ he
-  refine ⟨⟨hB.fresh, hB.sess, ?_, by simpa using hB.nodup, by simpa using hB.used, ?_, ?_, ?_⟩,
+  refine ⟨⟨hB.fresh, hB.sess, ?_, by simpa using hB.nodup, by simpa using hB.used, ?_, ?_, ?_, ?_⟩,
     ?_, ?_⟩
   · intro r' sid sc nf he
     simp only [List.mem_cons, reduceCtorEq, false_or] at he
@@ -555,13 +631,16 @@ theorem inv_corrupt (r : R) (s : ModState R N T) (q : MState I R N T)
   · intro r' rc' st' he
     simp only [List.mem_cons, reduceCtorEq, false_or] at he
     exact hB.dec r' rc' st' he
+  · intro r' rc' st' he
+    simp only [List.mem_cons, reduceCtorEq, false_or] at he
+    exact hB.dsess r' rc' st' he
   · rcases hC with hc | hn
     · exact Or.inl hc
     · exact Or.inr ⟨hn.inj, fun h8 => by simpa using hn.s8 h8⟩
   · rcases hG with hf | g
     · exact Or.inl hf
     · right
-      refine ⟨?_, ?_, ⟨trivial, g.acc⟩, ⟨trivial, g.upd⟩⟩
+      refine ⟨?_, ?_, ⟨trivial, g.acc⟩, ⟨trivial, g.upd⟩, g.ver⟩
       · intro i sc nf o t he
         rcases g.rcpt i sc nf o t he with ⟨r2, h1, h2, h3⟩ | hl
         · exact Or.inl ⟨r2, h1, h2, hsub _ h3⟩
@@ -583,7 +662,7 @@ theorem inv_forge (r : R) (m : Msg R N T) (s : ModState R N T) (q : MState I R N
   dsimp only
   have hk := (leakedB_iff keyOf _ _).mp hl
   obtain ⟨hB, hC, hG⟩ := h
-  refine ⟨⟨hB.fresh, ?_, hB.acc, hB.nodup, hB.used, hB.zero, hB.one, hB.dec⟩, ?_, ?_⟩
+  refine ⟨⟨hB.fresh, ?_, hB.acc, hB.nodup, hB.used, hB.zero, hB.one, hB.dec, hB.dsess⟩, ?_, ?_⟩
   · intro sid ss hss
     obtain ⟨h1, h2, h3⟩ := hB.sess sid ss hss
     exact ⟨h1, h2, List.mem_cons_of_mem _ h3⟩
@@ -591,7 +670,8 @@ theorem inv_forge (r : R) (m : Msg R N T) (s : ModState R N T) (q : MState I R N
   · rcases hG with hf | g
     · left; simpa using hf
     · right
-      refine ⟨?_, ?_, g.acc, g.upd⟩
+      refine ⟨?_, ?_, g.acc, g.upd,
+        fun sid ss rc hss hph => List.mem_cons_of_mem _ (g.ver sid ss rc hss hph)⟩
       · intro i sc nf o t he
         simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq] at he
         rcases he with ⟨rfl, -, -⟩ | he
@@ -623,8 +703,10 @@ theorem inv_init : Inv fx keyOf mk (ModState.init R N T) (MacState.init : MState
   refine ⟨⟨fun _ _ => rfl, fun _ _ h => by simp [ModState.init] at h, fun _ _ _ _ h => by
     simp [ModState.init] at h, by simp [ModState.init], by simp [ModState.init],
     fun _ _ _ h => by simp [ModState.init] at h, fun _ _ _ _ _ _ h => by simp [ModState.init] at h,
-    fun _ _ _ h => by simp [ModState.init] at h⟩, Or.inr ⟨by simp [MacState.init],
+    fun _ _ _ h => by simp [ModState.init] at h, fun _ _ _ h => by simp [ModState.init] at h⟩,
+    Or.inr ⟨by simp [MacState.init],
     fun _ => by simp [ModState.init]⟩, Or.inr ⟨by simp [MacState.init], by simp [MacState.init],
-    by simp [ModState.init], by simp [ModState.init, S10b]⟩⟩
+    by simp [ModState.init], by simp [ModState.init, S10b],
+    fun _ _ _ h => by simp [ModState.init] at h⟩⟩
 
 end MoleGames.Moderation

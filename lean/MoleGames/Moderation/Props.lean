@@ -57,4 +57,41 @@ theorem S10_of_inv (h : Inv fx keyOf mk s q) (hf : q.forged = false)
     cases this
   · exact ⟨r', hl'.subset hr', hm⟩
 
+/-- With fresh spend nonces, two RP sessions never share a spend context (unless two tags
+collided), so two refund decisions on one receipt come from one session, which decides once.
+This gives S10 under `FIX_ZERO_DEFAULT` with `FIX_SPEND_NONCE` in place of `FIX_ONE_UPDATE`. -/
+theorem S10_of_inv_nonce (h : Inv fx keyOf mk s q) (hf : q.forged = false)
+    (hc : q.collided = false) (hzero : fx.zeroDefault = true) (hnonce : fx.spendNonce = true) :
+    S10 keyOf mk s.log := by
+  intro r r1 rc hrev hok
+  have hrp := h.1.zero hzero r1 rc hok
+  obtain ⟨l', hl', hdec⟩ := AllPrec.exists_of_mem (S10b_of_inv h hf) hrp
+  rcases hdec with ⟨r', hdec⟩ | ⟨r', hr', hm⟩
+  swap
+  · exact ⟨r', hl'.subset hr', hm⟩
+  exfalso
+  have g := good_of_inv h hf
+  have hn : NoColl fx s q := h.2.1.resolve_left (by simp [hc])
+  obtain ⟨sid1, ss1, hs1, hp1⟩ := h.1.dsess r rc .blocked hrev
+  obtain ⟨sid2, ss2, hs2, hp2⟩ := h.1.dsess r' rc .ok (hl'.subset hdec)
+  have hne : sid1 ≠ sid2 := by
+    rintro rfl
+    rw [hs1, Option.some.injEq] at hs2
+    subst hs2
+    rw [hp1] at hp2
+    cases hp2
+  have ht1 := g.ver sid1 ss1 rc hs1 (Or.inr ⟨_, hp1⟩)
+  have ht2 := g.ver sid2 ss2 rc hs2 (Or.inr ⟨_, hp2⟩)
+  have hsc : ss1.sc = ss2.sc := by
+    have := (hn.inj _ ht1 _ ht2 rfl).2
+    simp only [Msg.receipt.injEq] at this
+    exact this.1
+  obtain ⟨hn1, -, hsp1⟩ := h.1.sess sid1 ss1 hs1
+  obtain ⟨hn2, -, hsp2⟩ := h.1.sess sid2 ss2 hs2
+  have := (hn.inj _ hsp1 _ hsp2 hsc).2
+  simp only [Msg.spend.injEq] at this
+  rw [hn1, hn2] at this
+  simp [nonceOf, hnonce] at this
+  exact hne this.1
+
 end MoleGames.Moderation

@@ -40,6 +40,8 @@ structure Base (s : ModState R N T) (q : MState I R N T) : Prop where
   one : fx.oneUpdate = true → ∀ r1 r2 rc st1 st2,
     Event.rpDecides r1 rc st1 ∈ s.log → Event.rpDecides r2 rc st2 ∈ s.log → st1 = st2
   dec : ∀ r rc st, Event.rpDecides r rc st ∈ s.log → rc ∈ s.decided
+  dsess : ∀ r rc st, Event.rpDecides r rc st ∈ s.log →
+    ∃ sid ss, s.sessions sid = some ss ∧ ss.phase = .decided rc st
 
 /-- Facts that hold unless two tag queries collided. -/
 structure NoColl (s : ModState R N T) (q : MState I R N T) : Prop where
@@ -62,6 +64,9 @@ structure Good (s : ModState R N T) (q : MState I R N T) : Prop where
     (∃ r, Event.rpDecides r rc st ∈ s.log) ∨ KeyLeaked keyOf s.log i
   acc : AllPrec (AccOK fx keyOf) s.log
   upd : S10b keyOf mk s.log
+  ver : ∀ sid ss rc, s.sessions sid = some ss →
+    (ss.phase = .established rc ∨ ∃ st, ss.phase = .decided rc st) →
+      (keyOf ss.rp, Msg.receipt ss.sc rc.nf ss.o, rc.tag) ∈ q.tagged
 
 theorem KeyLeaked.mono {l l' : List (Event R N T)} {i : I} (h : ∀ e ∈ l, e ∈ l')
     (hl : KeyLeaked keyOf l i) : KeyLeaked keyOf l' i := by

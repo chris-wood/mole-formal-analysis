@@ -16,8 +16,9 @@ namespace MoleGames
 
 variable {I K M T : Type} [DecidableEq I] [DecidableEq M] [DecidableEq T]
 
-/-- UF-CMVA advantage of `B`: the probability that a verification query accepts a message that
-was never tagged under that key. -/
+/-- Strong UF-CMVA advantage of `B`: the probability that a verification query accepts a
+message and tag pair that the tag oracle never produced under that key. HMAC is deterministic, so
+this is the same as ordinary UF-CMVA. -/
 noncomputable def ufAdv (sch : MacScheme I K M T) {α : Type}
     (B : OracleComp (MacSpec I M T) α) : ℝ≥0∞ :=
   Pr{let z ← macExp sch B}[z.2.forged = true]

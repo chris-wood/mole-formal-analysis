@@ -4,35 +4,43 @@ import MoleGames.Credential.Invariant
 /-!
 # Credential theorems (S4 with H2, and S6)
 
-* `S4_game`: accepted presentations never outnumber Credentials the Moderator issued in the
-  `ok` state, except with the one-more advantage of the reduction against VOLE-ACT. Blocked
-  issuances add no budget.
-* `S6_game`: per Credential, an honest Client's nullifier is accepted only if its request was
-  issued `ok`, except with the honest-forgery advantage of the reduction.
+There are several Moderators, and the adversary may corrupt any of them and learn its credential
+key, like the `CorruptModerator` rule in the Tamarin model.
+
+* `S4_game`: at each Moderator whose key did not leak, accepted presentations never outnumber
+  Credentials it issued in the `ok` state, except with the one-more advantage of the reduction
+  against VOLE-ACT. Blocked issuances add no budget.
+* `S6_game`: per Credential, an honest Client's nullifier is accepted at an uncorrupted
+  Moderator only if its request was issued `ok`, except with the honest-forgery advantage of the
+  reduction.
+
+The two VOLE-ACT flags are raised only at Moderators whose key has not leaked, so the
+assumptions say nothing about a corrupted Moderator.
 -/
 
 open OracleComp OracleSpec ENNReal
 
 namespace MoleGames.Credential
 
-variable {SK Req Resp Ctx Nf Pres : Type} [DecidableEq Nf] [DecidableEq Req]
+variable {M SK Req Resp Ctx Nf Pres : Type} [DecidableEq M] [DecidableEq Nf] [DecidableEq Req]
 
 /-- VOLE-ACT one-more unforgeability advantage (named assumption). -/
-noncomputable def actOneMoreAdv (sch : ActScheme SK Req Resp Ctx Nf Pres) {α : Type}
-    (B : OracleComp (ActSpec Req Resp Ctx Nf Pres) α) : ℝ≥0∞ :=
+noncomputable def actOneMoreAdv (sch : ActScheme M SK Req Resp Ctx Nf Pres) {α : Type}
+    (B : OracleComp (ActSpec M SK Req Resp Ctx Nf Pres) α) : ℝ≥0∞ :=
   Pr{let z ← actExp sch B}[z.2.oneMore = true]
 
 /-- VOLE-ACT honest-nullifier unforgeability advantage (named assumption): a presentation is
 accepted under an honest Client's nullifier although no `ok` Credential was issued on its
 request. -/
-noncomputable def actHonestForgeAdv (sch : ActScheme SK Req Resp Ctx Nf Pres) {α : Type}
-    (B : OracleComp (ActSpec Req Resp Ctx Nf Pres) α) : ℝ≥0∞ :=
+noncomputable def actHonestForgeAdv (sch : ActScheme M SK Req Resp Ctx Nf Pres) {α : Type}
+    (B : OracleComp (ActSpec M SK Req Resp Ctx Nf Pres) α) : ℝ≥0∞ :=
   Pr{let z ← actExp sch B}[z.2.honestForged = true]
 
-variable (sch : ActScheme SK Req Resp Ctx Nf Pres) (A : OracleComp (Spec Req Resp Ctx Nf Pres) Unit)
+variable (sch : ActScheme M SK Req Resp Ctx Nf Pres)
+  (A : OracleComp (Spec M SK Req Resp Ctx Nf Pres) Unit)
 
 /-- Every reachable state of the credential game satisfies the invariant. -/
-theorem inv_reachable (z : (Unit × CredState Req Ctx Nf) × AState Req Nf)
+theorem inv_reachable (z : (Unit × CredState M Req Ctx Nf) × AState M Req Nf)
     (hz : z ∈ support (game sch A)) : Inv z.1.2 z.2 := by
   unfold game actExp at hz
   rw [mem_support_bind_iff] at hz

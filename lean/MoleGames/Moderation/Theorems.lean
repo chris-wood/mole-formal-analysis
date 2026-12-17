@@ -14,6 +14,7 @@ The probability bounds for the moderation properties, each against any adversary
 | `S8_game` | `S8_receipt_single_session` | `collAdv` | `FIX_SPEND_NONCE` |
 | `S9_game` | `S9_receipt_bound_to_rp` | `ufAdv` | per-RP keys or `FIX_ORIGIN` |
 | `S10_game` | `S10_rp_revocation_enforced` | `ufAdv` | `FIX_ZERO_DEFAULT` and `FIX_ONE_UPDATE` |
+| `S10_game_nonce` | `S10_rp_revocation_enforced` | `ufAdv + collAdv` | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
 | `S10b_game` | `S10b_refund_context_integrity` | `ufAdv` | — |
 
 and the three attacks, each winning with probability `1` with its fix off.
@@ -82,6 +83,18 @@ one-update fixes. -/
 theorem S10_game (hzero : fx.zeroDefault = true) (hone : fx.oneUpdate = true) :
     Pr{let z ← game sch fx keyOf mk A}[¬ S10 keyOf mk z.1.2.log] ≤ ufAdv sch (reduction fx keyOf mk A) :=
   le_ufAdv sch fx keyOf mk A _ fun _ _ h hf => S10_of_inv h hf hzero hone
+
+/-- S10 through the spend-nonce fix instead of the one-update fix: with fresh spend nonces a
+receipt is accepted in one RP session only, and that session decides once. -/
+theorem S10_game_nonce (hzero : fx.zeroDefault = true) (hnonce : fx.spendNonce = true) :
+    Pr{let z ← game sch fx keyOf mk A}[¬ S10 keyOf mk z.1.2.log] ≤
+      ufAdv sch (reduction fx keyOf mk A) + collAdv sch (reduction fx keyOf mk A) := by
+  unfold ufAdv collAdv
+  refine le_trans (prEvent_mono_of_support (game sch fx keyOf mk A) _
+    (fun z => z.2.forged = true ∨ z.2.collided = true) fun z hz hn => ?_) (prEvent_or_le _ _ _)
+  by_contra hfc
+  simp only [not_or, Bool.not_eq_true] at hfc
+  exact hn (S10_of_inv_nonce (inv_reachable sch fx keyOf mk A z hz) hfc.1 hfc.2 hzero hnonce)
 
 /-- S8: a receipt is accepted in at most one RP session, given the spend-nonce fix. -/
 theorem S8_game (hfix : fx.spendNonce = true) :

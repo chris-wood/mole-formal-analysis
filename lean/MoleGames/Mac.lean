@@ -15,8 +15,10 @@ The game gives the adversary two oracles:
 
 Two flags record the two ways an adversary can win:
 
-* `forged`: some `verify` query returned `true` on an `(i, m)` that was never tagged
-  (existential unforgeability under chosen-message and verification attack, UF-CMVA);
+* `forged`: some `verify` query returned `true` on an `(i, m, t)` that the tagging oracle never
+  returned (unforgeability under chosen-message and verification attack, UF-CMVA, in its strong
+  form; HMAC is deterministic, so this is the same as a valid tag on a message never tagged
+  under that key);
 * `collided`: two tag queries on different `(i, m)` returned the same tag.
 
 Both are named assumptions here, not proved: for HMAC they follow from HMAC being a PRF, the
@@ -70,7 +72,7 @@ def macVerifyImpl (sch : MacScheme I K M T) (ks : I → K) :
   let b := decide (sch.mac (ks q.1) q.2.1 = q.2.2)
   set ({ tagged := st.tagged
          forged := st.forged ||
-           (b && !decide (∃ e ∈ st.tagged, e.1 = q.1 ∧ e.2.1 = q.2.1))
+           (b && !decide ((q.1, q.2.1, q.2.2) ∈ st.tagged))
          collided := st.collided } : MacState I M T)
   return b
 
@@ -107,9 +109,10 @@ def MacState.afterTag (q : MacState I M T) (i : I) (m : M) (t : T) : MacState I 
       decide (∃ e ∈ q.tagged, e.2.2 = t ∧ (e.1 ≠ i ∨ e.2.1 ≠ m)) }
 
 /-- MAC game state after a verification query on `(i, m, t)` answered with `b`. -/
-def MacState.afterVerify (q : MacState I M T) (i : I) (m : M) (b : Bool) : MacState I M T :=
+def MacState.afterVerify (q : MacState I M T) (i : I) (m : M) (t : T) (b : Bool) :
+    MacState I M T :=
   { tagged := q.tagged
-    forged := q.forged || (b && !decide (∃ e ∈ q.tagged, e.1 = i ∧ e.2.1 = m))
+    forged := q.forged || (b && !decide ((i, m, t) ∈ q.tagged))
     collided := q.collided }
 
 @[simp] theorem run_tagQ (sch : MacScheme I K M T) (ks : I → K) (i : I) (m : M)
@@ -122,7 +125,7 @@ def MacState.afterVerify (q : MacState I M T) (i : I) (m : M) (b : Bool) : MacSt
     (q : MacState I M T) :
     (simulateQ (macImpl sch ks) (verQ i m t)).run q =
       pure (decide (sch.mac (ks i) m = t),
-        q.afterVerify i m (decide (sch.mac (ks i) m = t))) := by
+        q.afterVerify i m t (decide (sch.mac (ks i) m = t))) := by
   simp [verQ, macImpl, macVerifyImpl, MacState.afterVerify]
 
 section facts
@@ -132,15 +135,16 @@ variable (q : MacState I M T) (i : I) (m : M)
 @[simp] theorem MacState.afterTag_tagged (t : T) :
     (q.afterTag i m t).tagged = (i, m, t) :: q.tagged := rfl
 @[simp] theorem MacState.afterTag_forged (t : T) : (q.afterTag i m t).forged = q.forged := rfl
-@[simp] theorem MacState.afterVerify_tagged (b : Bool) :
-    (q.afterVerify i m b).tagged = q.tagged := rfl
-@[simp] theorem MacState.afterVerify_collided (b : Bool) :
-    (q.afterVerify i m b).collided = q.collided := rfl
+@[simp] theorem MacState.afterVerify_tagged (t : T) (b : Bool) :
+    (q.afterVerify i m t b).tagged = q.tagged := rfl
+@[simp] theorem MacState.afterVerify_collided (t : T) (b : Bool) :
+    (q.afterVerify i m t b).collided = q.collided := rfl
 
 /-- If a verification did not raise `forged`, it was not raised before, and an accepted
-message was tagged under that index. -/
-theorem MacState.afterVerify_not_forged {b : Bool} (h : (q.afterVerify i m b).forged = false) :
-    q.forged = false ∧ (b = true → ∃ e ∈ q.tagged, e.1 = i ∧ e.2.1 = m) := by
+message and tag were returned by the tagging oracle under that index. -/
+theorem MacState.afterVerify_not_forged {t : T} {b : Bool}
+    (h : (q.afterVerify i m t b).forged = false) :
+    q.forged = false ∧ (b = true → (i, m, t) ∈ q.tagged) := by
   simp only [afterVerify, Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false',
     decide_eq_true_eq] at h
   refine ⟨h.1, fun hb => ?_⟩
