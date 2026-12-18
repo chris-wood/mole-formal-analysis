@@ -14,7 +14,7 @@ Security model: `model/mole_security.spthy`. Privacy model: `model/mole_privacy.
 | VOLE-IHAT Endorsement Protocol: Client-to-Anchor Request {#vole-ihat-request} | `Client_GrantRequest` (`com/3`, `zkIss/3`, ctx_iss = `'ctxiss'`) | H1, S1 |
 | Anchor-to-Client Response {#vole-ihat-response} | `Anchor_Grant` | S1 |
 | Finalization {#vole-ihat-finalization} | `Client_GrantFinalize` | H1 |
-| Presentation Creation {#presentation-creation} | `Client_Redeem`: ctx_red = `h(<'ctxred', M>)`, challenge_digest = `h(<'redeem-issue', M, breq>)`, nullifier `prf(K, ctx_red, show_index)` | S2, S3a, S3b; privacy P_GRANT, P_CROSS, P_MULTI |
+| Presentation Creation {#presentation-creation} | `Client_Redeem`: ctx_red = `h(<'ctxred', M>)`, challenge_digest = `h(<'redeem-issue', ctx_red, breq>)` (privacy model still hashes M; equivalent as ctx_red = h(M)), nullifier `prf(K, ctx_red, show_index)` | S2, S3a, S3b; privacy P_GRANT, P_CROSS, P_MULTI |
 | Presentation Verification {#presentation-verification} | `Moderator_RedeemIssue` (`verRed` equations, `PkInSet`, nullifier store `Unique(<'nf', M, nf>)`) | S1, S2 |
 | VOLE-AT, Longfellow, POST content | not modeled | |
 
