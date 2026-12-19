@@ -13,6 +13,14 @@ presentation. Moderation: S7 receipt authenticity, S9 origin binding with per-RP
 keys, S10b refund-context integrity. Privacy: P_GRANT (grant to redemption
 unlinkability and Anchor hiding).
 
+## Update (drafts 006b9ee, moderator-protocol #222)
+
+Attacks 1 and 3 below are fixed in the drafts: spend_context now covers the RP
+origin and a fresh nonce, the RP answers each challenge once, and the
+`Mole-Spend-Receipt` header no longer starts a session. The default model now
+includes `FIX_SPEND_NONCE` and `FIX_ORIGIN`; S8 holds and the shared-key
+cross-RP witness is gone. Attack 2 (client-initiated finalize) is not addressed.
+
 ## Known attacks
 
 1. **Receipt replay across RP sessions** (S8, run `shortcut.S8_receipt_single_session`).

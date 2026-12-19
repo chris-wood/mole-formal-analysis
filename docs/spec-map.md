@@ -32,7 +32,7 @@ Security model: `model/mole_security.spthy`. Privacy model: `model/mole_privacy.
 | Section | Model | Lemmas |
 |---|---|---|
 | Moderator Configuration (resource, format, consistency) | `Moderator_Config` (one config per Moderator, same for all Clients) | privacy (consistency assumed) |
-| Spend Challenge; Spend Context {#spend-context} | `RP_SpendChallenge`: `rmac(<'spend', M, '2', '1', n, o>, k)`; flags FIX_SPEND_NONCE, FIX_ORIGIN; `RP_Setup` / `SHARED_RP_KEY` | S8, S9 |
+| Spend Challenge; Spend Context {#spend-context} | `RP_SpendChallenge`: `rmac(<'spend', M, '2', '1', n, o>, k)`; nonce and origin are in the default model since 006b9ee (FIX_SPEND_NONCE, FIX_ORIGIN are no-ops); `RP_Setup` / `SHARED_RP_KEY` | S8, S9 |
 | Issuance | `Client_Redeem`, `Moderator_RedeemIssue`, `Client_IssueFinalize` (`bcom`, `bmac`, `cred`) | S3a, S3b, H2 |
 | Presentation | `Client_Present`, `Moderator_Present_ImmediateUpdate`, `Moderator_Present_Deferred` (`zkPres`, `verPres`, nullifier store `Unique(<'cnf', M, k>)`) | S4, S5, S6, S7 |
 | Receipts {#receipts} | receipt `<nfk(k), rmac(<sc, nfk(k), o>, kRM)>`; `RP_AcceptReceipt`; `Client_GotReceipt_*` | S7, S8, S9 |
