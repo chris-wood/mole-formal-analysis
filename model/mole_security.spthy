@@ -234,15 +234,18 @@ rule Shortcut_Credential:
 //                     client-initiated finalize) carry a zero refund (blocked)
 //   FIX_ONE_UPDATE    one RP refund decision and one Moderator update per receipt
 //   FIXES             all four
-#ifdef FIXES
+// Since drafts 006b9ee (moderator-protocol #222) spend_context MUST carry the RP
+// origin and a fresh nonce, and the RP MUST accept a Receipt for a challenge
+// only once. FIX_SPEND_NONCE and FIX_ORIGIN are therefore on in the default
+// model; the flags stay as no-ops so run ids remain comparable. The pre-#222
+// model (no nonce, no origin) is no longer the draft and has been removed.
 #define FIX_SPEND_NONCE
 #define FIX_ORIGIN
+#ifdef FIXES
 #define FIX_ZERO_DEFAULT
 #define FIX_ONE_UPDATE
 #endif
-#ifdef FIX_SPEND_NONCE | FIX_ORIGIN | FIX_ZERO_DEFAULT | FIX_ONE_UPDATE
 #define ANY_FIX
-#endif
 
 // Tamarin's preprocessor does not nest #ifdef inside a skipped block, so every
 // condition below is top level.
@@ -427,7 +430,8 @@ rule Adv_Unblind:
 #endif
 
 #ifdef not ANY_FIX
-/* ---- Moderation as drafted (default; byte-for-byte the original model) ---- */
+/* ---- DEAD since drafts 006b9ee: ANY_FIX is always defined, so this block (the
+   pre-#222 draft: no nonce, no origin) is never compiled. Kept only for reference. ---- */
 
 
 // spend_context per the draft's example: HMAC(k, spend || max_top_up ||

@@ -143,9 +143,9 @@
     "SHORTCUT"
    ],
    "lemma": "S8_receipt_single_session",
-   "kind": "attack",
-   "finding": "receipt replay across RP sessions",
-   "expect": "falsified",
+   "kind": "fixed",
+   "finding": "receipt replay across RP sessions (fixed in the drafts by 006b9ee: nonce in spend_context, RP answers each challenge once)",
+   "expect": "verified",
    "timeout": 900
   },
   {
@@ -170,9 +170,9 @@
     "SHARED_RP_KEY"
    ],
    "lemma": "S9_shared_key_cross_rp_witness",
-   "kind": "attack",
-   "finding": "shared platform key: receipt accepted at another RP (witness trace found = attack)",
-   "expect": "verified",
+   "kind": "fixed",
+   "finding": "shared platform key: receipt accepted at another RP (no witness = fixed; the drafts put the RP origin in spend_context in 006b9ee)",
+   "expect": "falsified",
    "timeout": 900
   },
   {
