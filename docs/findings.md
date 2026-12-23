@@ -119,7 +119,7 @@ compromise and Moderator credential-key compromise, as Tamarin's does.
   with the fix off, for any MAC and any key.
 - Composed: one game joins the credential game to the moderation game, so a
   spend needs a VOLE-ACT presentation the Moderator accepts. S4 to S10b all
-  hold in it. Its bounds are the probabilities of the events that break HMAC
-  or VOLE-ACT in the joint game; the final step from each event to that
-  primitive's own advantage is the standard one and isn't formalized.
+  hold in it, bounded by the authenticator's and VOLE-ACT's own advantages
+  against explicit reductions that run the other primitive themselves
+  (`Composed.*_std`).
 - Not covered: EC-IHAT and EC-ACT (dropped), so finding 4 is Tamarin only.

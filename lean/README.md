@@ -119,14 +119,31 @@ and S6 now about the presentations the moderation protocol accepted:
 | `Composed.S10_game_nonce` | `S10_rp_revocation_enforced` | MAC forgery or collision event | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
 
 Here each bound is the probability, in the joint game, of the event that breaks one primitive
-(a MAC forgery or collision, a VOLE-ACT one-more or honest forgery). Each of those events is
-raised only by an adversary query that breaks that primitive, the two key families are
-independent, and each primitive's oracles touch only its own state (`run_onFst`,
-`run_onSnd`). Turning each event into that primitive's advantage is then the standard step of
-running the other primitive inside the reduction. That step is not formalized yet. VCV-io
-doesn't prevent it: giving the reductions a uniform-sampling oracle (`AuthSpec + unifSpec`,
-`ActSpec + unifSpec`) lets them sample the other primitive's keys, as crypto-notes note 000222
-does for its games.
+(a MAC forgery or collision, a VOLE-ACT one-more or honest forgery). `ComposedReduction.lean`
+turns each into that primitive's own advantage, so the `_std` theorems state every composed goal
+against standard assumptions:
+
+| Lean theorem | Bound |
+|---|---|
+| `Composed.S4_std` | `actOneMoreAdvR asch (actRed …)` |
+| `Composed.S6_std` | `actHonestForgeAdvR asch (actRed …)` |
+| `Composed.S7_std`, `S9_std`, `S10_std`, `S10b_std` | `ufAdvR msch (macRed …)` |
+| `Composed.S8_std` | `collAdvR msch (macRed …)` |
+| `Composed.S10_std_nonce` | `ufAdvR msch (macRed …) + collAdvR msch (macRed …)` |
+
+The reduction to the authenticator (`macRed`) samples the VOLE-ACT keys itself and answers the
+VOLE-ACT oracles on its own state; the reduction to VOLE-ACT (`actRed`) does the same with the
+authenticator. To sample, a reduction flips coins, so these games let the adversary ask a coin
+oracle beside the primitive's oracles (`authExpR`, `actExpR`, built with `withCoins`), the way
+crypto-notes note 000222 gives its adversaries `unifSpec`. For an adversary that flips no coins
+they are the original games (`ufAdvR_fwd`, `collAdvR_fwd`, `actOneMoreAdvR_fwd`,
+`actHonestForgeAdvR_fwd`), so these are the usual advantages for probabilistic adversaries.
+
+Each joint event equals the reduction's advantage exactly (`jForged_eq`, `jCollided_eq`,
+`jOneMore_eq`, `jHonestForged_eq`). The generic part is in `Hybrid.lean`: running one game's
+oracles locally inside a reduction gives the side-by-side run, regrouped (`run_localR`,
+`run_localL`), because each primitive's oracles touch only its own state. The VOLE-ACT side also
+uses that the two key families are sampled independently, so their order can be swapped.
 
 For the privacy theorems the bound is on the distinguishing advantage
 `|Pr[A says 1 | b = 0] − Pr[A says 1 | b = 1]|`, and for H1 on the probability that the
@@ -225,6 +242,8 @@ Where it is narrower than Tamarin:
 | `MoleGames/Privacy/Endorsement.lean` | VOLE-IHAT simulation assumption, the unlinkability game (P_GRANT, P_CROSS, P_MULTI) and H1. |
 | `MoleGames/Privacy/Credential.lean` | VOLE-ACT simulation assumption, the P_CRED game with replacement requests, and the selective-failure attack. |
 | `MoleGames/Composed.lean` | The credential game and the moderation game as one game; S4 to S10b end to end. |
+| `MoleGames/Hybrid.lean` | Coin oracles for reductions, and running one game's oracles locally inside a reduction. |
+| `MoleGames/ComposedReduction.lean` | The reductions from the composed game to each primitive; the composed goals against standard assumptions. |
 | `MoleGames/Lens.lean`, `Moderation/Frame.lean` | Helpers for the composed game: running one game's handler on its half of a joint state, and how each moderation query changes the accepted presentations. |
 | `scripts/CheckAxioms.lean` | Prints the axioms each main theorem uses. |
 

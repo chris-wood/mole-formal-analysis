@@ -6,3 +6,4 @@ import MoleGames.Privacy.Credential
 import MoleGames.Composed
 import MoleGames.Deploy.Instances
 import MoleGames.Deploy.Moderation
+import MoleGames.ComposedReduction

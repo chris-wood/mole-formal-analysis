@@ -35,8 +35,8 @@ forgery (`oneMore`, `honestForged`), each raised only by a query of the adversar
 that primitive. The two key families are sampled independently, and each primitive's oracles
 touch only its own state (`run_onFst`, `run_onSnd`), which is the standard argument that each
 event's probability is that primitive's advantage against an adversary that runs the other
-primitive itself. That last step is not formalized yet; it needs the reductions to sample the
-other primitive's keys, which VCV-io allows through a uniform-sampling oracle (`unifSpec`).
+primitive itself. `ComposedReduction.lean` carries out that step and restates every bound
+against the primitives' own advantages.
 -/
 
 open OracleComp OracleSpec ENNReal
