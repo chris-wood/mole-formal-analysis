@@ -3,5 +3,6 @@
   "branch": "main",
   "commit": "7440ecb414ed48457461feefb6271f4db60b85e6",
   "commit_date": "2026-12-14",
-  "note": "Drafts commit the model in model/ was built from. Bumped only by a merged PR that updates the model for the new drafts."
+  "adopted_fixes": [],
+  "note": "Drafts commit the Lean model in lean/ matches. Bumped only by a merged PR that updates the model for the new drafts. adopted_fixes lists the FIX_* flags (Moderation.Fixes in lean/MoleGames/Moderation/Defs.lean) whose behavior the drafts at this commit already require; the drafts as written are the Fixes value with exactly these set."
 }

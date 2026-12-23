@@ -22,11 +22,11 @@ once (as the HMAC assumptions are over all RP keys):
   factor; the adversary sees the request and, up front, the nullifier (which a presentation
   reveals anyway).
 
-The adversary may leak any Moderator's credential key (Tamarin `CorruptModerator`), and then
+The adversary may leak any Moderator's credential key (a Moderator compromise), and then
 holds it. Neither flag counts a presentation at a Moderator whose key has already leaked, so S4
-and S6 carry Tamarin's `CorruptModerator(M)` escape.
+and S6 hold "unless that Moderator was compromised".
 
-S4 (every accepted presentation traces to an `ok` issuance) and the Tamarin helper H2 reduce to
+S4 (every accepted presentation traces to an `ok` issuance) and the helper property H2 reduce to
 the first assumption, and the per-Credential S6 (a revoked Credential funds no presentation) to
 the second.
 -/

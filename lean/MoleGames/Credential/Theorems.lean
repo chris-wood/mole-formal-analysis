@@ -5,7 +5,7 @@ import MoleGames.Credential.Invariant
 # Credential theorems (S4 with H2, and S6)
 
 There are several Moderators, and the adversary may corrupt any of them and learn its credential
-key, like the `CorruptModerator` rule in the Tamarin model.
+key (a Moderator compromise).
 
 * `S4_game`: at each Moderator whose key did not leak, accepted presentations never outnumber
   Credentials it issued in the `ok` state, except with the one-more advantage of the reduction

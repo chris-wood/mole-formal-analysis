@@ -9,7 +9,7 @@ holding Credentials under the same configured Moderator key present under an adv
 spend challenge, and the adversary sees the two presentations (nullifier, proof and
 replacement request) in an order that depends on a hidden bit `b`.
 
-The adversary chooses the whole history before the challenge, so this covers both Tamarin
+The adversary chooses the whole history before the challenge, so this covers both
 directions of `P_CRED`:
 
 * issuance to presentation: the challenge Credentials came from issuances the adversary
@@ -37,7 +37,7 @@ deployment needs some other way to stop the Moderator from seeing who lost their
 
 The Client's check that its Credential is under the Moderator's configured key (`finOk`)
 matters here: the challenge requires both Credentials under the same configured key. A
-Client that skips the check (Tamarin `NO_KEY_CHECK`) can hold a Credential under a key only
+Client that skips the check can hold a Credential under a key only
 it was given, so its presentation names it.
 
 ## Assumption
@@ -601,7 +601,7 @@ noncomputable def privAdv (joint : Bool) : ℝ :=
   |(Pr{let z ← privExp sch A joint false}[z.1 = true]).toReal -
     (Pr{let z ← privExp sch A joint true}[z.1 = true]).toReal|
 
-/-- **Credential-chain unlinkability** (Tamarin `P_CRED`), with the selective-failure rule: a
+/-- **Credential-chain unlinkability** (`P_CRED`), with the selective-failure rule: a
 Moderator can't tell which of two Clients made a presentation, even when it then answers
 their replacement requests, beyond the ACT simulation advantage of the two distinguishers it
 yields. -/

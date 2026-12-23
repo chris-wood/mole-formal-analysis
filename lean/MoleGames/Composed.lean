@@ -21,7 +21,7 @@ The adversary drives:
   presentation; if that returns a receipt, the Moderator records the presentation;
 * `issue`, `honestRequest`, `corruptMod`: the credential game's queries. `corruptMod m` leaks
   Moderator `m`'s credential key; the keys of its RPs leak with `mod (corrupt r)` for each of
-  them, as with Tamarin's `CorruptModerator`.
+  them, which together are a Moderator compromise.
 
 The invariant `JInv` is the moderation invariant on the moderation side, the credential
 invariant on the credential side, and `Link`: the presentations the Moderators accepted in the

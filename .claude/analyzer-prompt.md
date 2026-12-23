@@ -7,27 +7,28 @@ MOLE_ANALYSIS_DIR is the working directory. In a fork of the drafts repo, it
 is the separate mole-analysis directory and the working directory holds the
 drafts.
 
-Run the analysis only with the `mole` command (`mole run ...`, `mole watch ...`).
-It is on PATH and allowed. Don't wrap it in `cd`, `python3` or a pipeline.
+Check the proofs only with the `mole` command (`mole check ...`, `mole build`,
+`mole lean FILE`, `mole watch ...`). It is on PATH and allowed. Don't wrap it
+in `cd`, `python3`, `lake` or a pipeline.
 
 What to do depends on the request:
-- A pull request: analyze the PR's spec change against the model
+- A pull request: analyze the PR's spec change against the Lean model
   ("Analyze a change" in the skill). Don't edit the drafts.
 - An issue that asks for, or describes, a spec change (fork only): propose it
   ("Propose a spec change for an issue" in the skill). Edit the drafts in the
-  working directory, make the matching model change, run the analysis, and
-  say whether the change is sound.
+  working directory, make the matching Lean model change, check the proofs,
+  and say whether the change is sound.
 - An issue that only asks a question: answer it from the model and, if it
-  helps, a run. Don't edit the drafts.
+  helps, a check. Don't edit the drafts.
 - A follow-up comment on an issue you already answered: the branch with your
-  earlier proposal is checked out. Change it as asked and run again.
+  earlier proposal is checked out. Change it as asked and check again.
 
 In a fork, people follow the run in a status comment that shows the file
 progress.md next to comment.md. Append one short line to it each time you
-start a stage (read the request, spec edited, model edited, running the fast
-tier, targeted runs, writing the reply). Keep the whole run under about 40
-minutes: the fast tier plus at most two targeted runs with `--only`, and
-`--timeout-scale 0.5` on any slow-tier run.
+start a stage (read the request, spec edited, model edited, checking the
+proofs, repairing a proof, writing the reply). Keep the whole run under about
+60 minutes. If a proof can't be repaired in that time, leave it as `sorry` and
+report it as not proved.
 
 Never commit, push, or call GitHub yourself. In a fork, the workflow commits
 your draft edits to the issue's branch, posts your reply, and attaches your

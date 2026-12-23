@@ -4,9 +4,9 @@ import MoleGames.Moderation.Defs
 # The three moderation attacks, as concrete adversaries
 
 Each attack is an explicit adversary that wins with probability 1 against the draft (with the
-relevant fix off), whatever the MAC is. These are the computational counterparts of the
-Tamarin counterexamples for `S8_receipt_single_session`, `S9_receipt_bound_to_rp` under
-`SHARED_RP_KEY`, and `S10_rp_revocation_enforced`.
+relevant fix off), whatever the MAC is: receipt replay across RP sessions (S8), a receipt
+crossing RPs that share a key (S9), and a client finalize that skips the RP's revoke (S10).
+These are findings 1 to 3 in `docs/findings.md`.
 -/
 
 open OracleComp OracleSpec ENNReal

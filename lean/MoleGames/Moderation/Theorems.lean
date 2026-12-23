@@ -7,26 +7,25 @@ import MoleGames.Moderation.Attacks
 
 The probability bounds for the moderation properties, each against any adversary `A`:
 
-| Theorem | Tamarin lemma | Bound | Needs |
+| Theorem | Goal | Bound | Needs |
 |---|---|---|---|
-| `S5_game` | `S5_one_acceptance_per_credential` | `0` | nothing |
-| `S7_game` | `S7_receipt_implies_presentation` | `ufAdv` | — |
-| `S8_game` | `S8_receipt_single_session` | `collAdv` | `FIX_SPEND_NONCE` |
-| `S9_game` | `S9_receipt_bound_to_rp` | `ufAdv` | per-RP keys or `FIX_ORIGIN` |
-| `S10_game` | `S10_rp_revocation_enforced` | `ufAdv` | `FIX_ZERO_DEFAULT` and `FIX_ONE_UPDATE` |
-| `S10_game_nonce` | `S10_rp_revocation_enforced` | `ufAdv + collAdv` | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
-| `S10b_game` | `S10b_refund_context_integrity` | `ufAdv` | — |
+| `S5_game` | S5, one acceptance per Credential | `0` | nothing |
+| `S7_game` | S7, receipts are real | `ufAdv` | — |
+| `S8_game` | S8, one receipt, one session | `collAdv` | `FIX_SPEND_NONCE` |
+| `S9_game` | S9, receipts stay with their RP | `ufAdv` | per-RP keys or `FIX_ORIGIN` |
+| `S10_game` | S10, the RP's revoke wins | `ufAdv` | `FIX_ZERO_DEFAULT` and `FIX_ONE_UPDATE` |
+| `S10_game_nonce` | S10 | `ufAdv + collAdv` | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
+| `S10b_game` | S10b, refunds can't be inflated | `ufAdv` | — |
 
 and the three attacks, each winning with probability `1` with its fix off.
 
 There may be any number of Moderators: each key `i` belongs to Moderator `mk i`, and each
-Moderator has its own nullifier set and its own deferred updates. S5 is per Moderator, as in
-Tamarin.
+Moderator has its own nullifier set and its own deferred updates. S5 is per Moderator.
 
-The adversary may leak any RP key (`corrupt`) and then MAC with it (`forge`). As in Tamarin,
+The adversary may leak any RP key (`corrupt`) and then MAC with it (`forge`).
 S7 and S9 then say "or the accepting RP's key leaked earlier", and S10 and S10b "or the key of
 some RP of the issuing Moderator leaked". S5 and S8 need no such escape. A Moderator compromise
-(Tamarin `CorruptModerator`) leaks the keys of all its RPs, which is `corrupt` on each of them.
+leaks the keys of all its RPs, which is `corrupt` on each of them.
 -/
 
 open OracleComp OracleSpec ENNReal

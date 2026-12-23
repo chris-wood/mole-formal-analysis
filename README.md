@@ -12,8 +12,8 @@ MOLE has three parties beyond the Client: an Anchor that vouches for a Client
 (an Endorsement), a Moderator that turns Endorsements into Credentials and
 accepts Credentials when a Client spends them, and a Relying Party (RP), a
 website that asks for a spend and trusts the Moderator's receipt. The goals
-below are the ones both models check. Names match the Tamarin lemmas and the
-Lean theorems.
+below are the ones the Lean model proves. `lean/README.md` maps each goal to
+its theorem.
 
 ### Security goals
 
@@ -57,7 +57,7 @@ Moderation with an RP (the HTTP moderation draft):
   carries exactly the state the RP decided.
 
 When an RP's key or the Moderator leaks, S7 to S10b are allowed to fail for
-the parties that key covers; both models state that escape explicitly.
+the parties that key covers; the model states that escape explicitly.
 
 ### Privacy goals
 
@@ -78,98 +78,71 @@ the parties that key covers; both models state that escape explicitly.
 `docs/findings.md` lists which goals hold on the drafts as written, the
 attacks found, and the proposed fixes.
 
-## Approach: two models, side by side
+## Approach: game-based proofs in Lean
 
-The drafts are modeled twice, and the two models are developed together.
+The drafts are modeled in Lean 4 with VCV-io (`lean/`), as a computational,
+game-based model. HMAC, VOLE-IHAT and VOLE-ACT are abstract schemes, and each
+theorem bounds the attacker's success probability by a named assumption about
+one of them, so every result says what it relies on. Privacy goals are
+indistinguishability games. The known attacks are explicit attackers that win
+with probability 1. Every proof is machine-checked, and CI fails if a main
+theorem uses `sorry` or an axiom beyond Lean's standard three. The model covers
+only the VOLE schemes; EC-IHAT and EC-ACT are out of scope.
 
-- **Tamarin** (`model/`) is a symbolic model: cryptography is perfect and the
-  network attacker manipulates terms. It searches automatically, so it is good
-  at finding attacks and gives a concrete trace when a goal fails. Security
-  goals are trace lemmas (`model/mole_security.spthy`) and privacy goals are
-  observational-equivalence lemmas (`model/mole_privacy.spthy`).
-- **Lean** (`lean/`) is a computational, game-based model in Lean 4 with
-  VCV-io. HMAC, VOLE-IHAT and VOLE-ACT are abstract schemes, and each theorem
-  bounds the attacker's success probability by a named assumption about one of
-  them, so every result says what it relies on. Privacy goals are
-  indistinguishability games. Every proof is machine-checked, with no `sorry`.
-
-They share the goal names, the `FIX_*` flags and the pinned drafts commit,
-and `lean/README.md` maps each Lean theorem to its Tamarin lemma. A result in
-one model is a lead for the other: Tamarin's attacks appear in Lean as
-explicit attackers that win with probability 1, and goals Tamarin can't finish
-in time (full S6, S10 with the fixes, P_CROSS, P_MULTI, P_CRED) are proved in
-Lean under its assumptions. Where the two differ in scope, `lean/README.md`
-says how. The Lean model covers only the VOLE schemes (EC-IHAT and EC-ACT were
-dropped); the EC-IHAT linkage stays a Tamarin-only run.
-
-Both run for now:
-
-- Tamarin: `check.yml` (fast tier on every change to the model), `daily.yml`
-  (drafts sync), `slow.yml` (weekly slow tier).
-- Lean: `lean.yml` builds the proofs on every change under `lean/` and fails if
-  any theorem uses `sorry` or an extra axiom.
-
-The daily drafts check updates the Tamarin model only. Lean changes are made
-by hand alongside, for now.
+This repo used to keep a symbolic Tamarin model alongside. It was retired on
+2026-12-23; `docs/findings.md` keeps its results as history, and the git
+history before that date has the model.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `model/mole_security.spthy` | Trace properties: endorsement (H1, S1-S3b), credentials (H2, S4-S6), moderation with a Relying Party (S7-S10b). |
-| `model/mole_privacy.spthy` | Diff-equivalence: P_GRANT, P_CROSS, P_MULTI, P_CRED (+ ECIHAT, NO_KEY_CHECK). |
-| `analysis/pin.json` | Drafts commit the model matches (starts at `7440ecb`, 2026-12-14). |
-| `analysis/runs.json` | Every run (theory, flags, lemma, tier, timeout) and its baseline verdict. |
+| `lean/` | The model and the game-based proofs; see `lean/README.md` for every theorem, bound and assumption. |
+| `lean/scripts/CheckAxioms.lean` | The list of main theorems; prints the axioms each one uses. |
+| `analysis/pin.json` | Drafts commit the model matches (starts at `7440ecb`, 2026-12-14), and `adopted_fixes`: the fixes the drafts at that commit already require. |
 | `analysis/watched.json` | Draft files whose changes trigger analysis. |
-| `docs/spec-map.md` | Draft section to model rule to lemma. |
-| `docs/findings.md` | Known attacks and the proposed fixes. |
-| `lean/` | Game-based (computational) proofs of the security and privacy goals in Lean 4 with VCV-io; see `lean/README.md`. |
-| `scripts/setup-tamarin.sh` | Installs pinned Tamarin 1.10.0 and Maude 3.5.1 (checksums pinned). |
+| `docs/spec-map.md` | Draft section to Lean definition to theorem. |
+| `docs/findings.md` | Known attacks, the proposed fixes, and the history of results. |
+| `scripts/setup-lean.sh` | Installs elan and fetches the Mathlib build cache. |
+| `scripts/check.py` | Builds the proofs and checks what every main theorem rests on; writes a report. |
 | `scripts/watch.py` | Diffs the drafts against the pin. |
-| `scripts/run.py` | Runs lemmas, compares to the baseline, writes a report. |
+| `scripts/mole` | One command for both (`mole check`, `mole build`, `mole lean FILE`, `mole watch`), the one Claude is allowed to run in workflows. |
 | `.claude/skills/mole-analysis/` | The one analysis procedure used by the daily job and by `@analyzer`. |
 | `fork-setup/` | The `@analyzer` workflow for a fork of the drafts repo: on an issue it proposes the spec and model change and checks soundness; on a PR it analyzes the change. |
 
-## Flags
+## Fixes as flags
 
-Security model: `SHARED_RP_KEY` (one MAC key per platform), `SHORTCUT`
-(attack-finding aid; attacks found with it are real), and the proposed fixes
-`FIX_SPEND_NONCE`, `FIX_ORIGIN`, `FIX_ZERO_DEFAULT`, `FIX_ONE_UPDATE`, or
-`FIXES` for all four. With no fix flag the moderation rules are exactly the
-drafts as written.
+`Moderation.Fixes` (`lean/MoleGames/Moderation/Defs.lean`) holds the proposed
+fixes `FIX_SPEND_NONCE`, `FIX_ORIGIN`, `FIX_ZERO_DEFAULT` and `FIX_ONE_UPDATE`;
+a shared platform key is a non-injective `keyOf`. The theorems are stated for
+the configurations they need. The drafts as written are the configuration with
+exactly `adopted_fixes` set.
 
-## Tiers and baseline
+## What a check reports
 
-- **Fast** (every PR, daily, `@analyzer`): the security lemmas that prove in
-  seconds, the known attacks under `SHORTCUT`, the same lemmas under `FIXES`,
-  and P_GRANT.
-- **Slow** (weekly, on demand, or the `slow-tier` label on a PR): full-model
-  S6/S8/S10, P_CROSS, P_MULTI, P_CRED, and the EC-IHAT linkage.
-
-Each run has a `kind`: `proof` (should hold), `attack` (known attack, expected
-to be found), `fixed` (known attack under the fix flags, expected to be gone),
-`sanity` (an exists-trace lemma that must find a trace, so a model edit that
-breaks the protocol run can't pass silently), `open` (never finished).
-A timeout is `not_finished` and never a pass.
+`scripts/check.py` builds `lean/` and runs `CheckAxioms.lean`. Each main theorem
+is **proved** (only Lean's standard axioms), **NOT PROVED** (uses `sorry`),
+**EXTRA AXIOM** or **MISSING**; a failed build checks nothing. Only "proved" is
+a result.
 
 ## Workflows
 
-- `check.yml`: fast tier on PRs and pushes that touch the model, scripts or baseline.
+- `lean.yml`: builds the proofs on every change under `lean/` and fails if any
+  main theorem uses `sorry` or an extra axiom.
 - `daily.yml`: compares the drafts' main to the pin. If a watched draft changed,
-  Claude updates the model, the workflow re-runs the fast tier and opens a PR
-  here with the pin bump, edits, results and draft issue text. Nothing is posted
-  to the drafts repo.
-- `slow.yml`: slow tier, weekly / manual / `slow-tier` label.
-- `lean.yml`: builds the Lean proofs and checks that no theorem uses `sorry` or an extra axiom.
+  Claude updates the Lean model from the diff, the workflow re-checks the
+  proofs and opens a PR here (branch `drafts-lean/<commit>`) with the pin bump,
+  edits, proof results and draft issue text. Nothing is posted to the drafts repo.
 - `analyzer.yml`: `@analyzer` on an issue or PR here. Link a drafts PR or commit
   in the comment to analyze it.
 
 ## Running locally
 
 ```
-scripts/setup-tamarin.sh
-export PATH="$HOME/.local/mole-tools/bin:$PATH" MAUDE_LIB="$HOME/.local/mole-tools/maude"
-python3 scripts/run.py --tier fast
-python3 scripts/watch.py
-cd lean && lake exe cache get && lake build   # Lean proofs
+scripts/setup-lean.sh
+export PATH="$HOME/.elan/bin:$PATH"
+scripts/mole check          # build and check every main theorem; report in out/check
+scripts/mole watch          # diff the drafts against the pin
 ```
+
+VCV-io has no prebuilt cache, so the first build compiles it (several minutes).

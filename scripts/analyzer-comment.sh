@@ -18,18 +18,18 @@ details() {  # details() title file limit
 }
 
 # Changes so far. Issue mode: everything on the issue branch since the default
-# branch, committed or not. The model: the analysis checkout's working tree.
+# branch, committed or not. The Lean model: the analysis checkout's working tree.
 mkdir -p "$out"
 if [ "$mode" = issue ]; then
   git diff "origin/$BASE" -- 'draft-*.md' > "$out/spec.patch" 2>/dev/null || : > "$out/spec.patch"
 fi
 if [ -n "${MOLE_ANALYSIS_DIR:-}" ] && [ -d "$MOLE_ANALYSIS_DIR/.git" ]; then
-  git -C "$MOLE_ANALYSIS_DIR" diff -- model analysis docs > "$out/model.patch" 2>/dev/null || : > "$out/model.patch"
+  git -C "$MOLE_ANALYSIS_DIR" diff -- lean analysis docs > "$out/model.patch" 2>/dev/null || : > "$out/model.patch"
 fi
 
 case "$state" in
   running)
-    printf '**@analyzer is working on this.** [Follow the run live](%s). This comment refreshes about once a minute with the changes made so far and each lemma result as it comes in.\n\n' "$RUN_URL" ;;
+    printf '**@analyzer is working on this.** [Follow the run live](%s). This comment refreshes about once a minute with the changes made so far and each proof result as it comes in.\n\n' "$RUN_URL" ;;
   done)
     if [ -s "$out/comment.md" ]; then cat "$out/comment.md"; printf '\n\n'
     else printf "**@analyzer finished without writing a reply.** What it changed is below. [Run log](%s)\n\n" "$RUN_URL"; fi ;;
@@ -41,8 +41,10 @@ esac
 
 if [ "$state" != done ]; then
   if [ -s "$out/progress.md" ]; then printf '### Progress\n\n'; clip "$out/progress.md" 4000 | sed -e '/^[[:space:]]*$/d' -e 's/^\([^-*]\)/- \1/'; printf '\n\n'; fi
-  results="$(cat "$out"/*/progress.txt 2>/dev/null)"
-  if [ -n "$results" ]; then printf '### Lemma results so far\n\n```\n%s\n```\n\n' "$(printf '%s\n' "$results" | tail -n 60)"; fi
+  for f in "$out"/*/progress.txt; do
+    [ -s "$f" ] || continue
+    printf '### Proof check: %s\n\n```\n%s\n```\n\n' "$(basename "$(dirname "$f")")" "$(tail -n 40 "$f")"
+  done
 fi
 
 if [ "$mode" = issue ]; then
@@ -60,5 +62,5 @@ if [ "$mode" = issue ]; then
     printf 'No spec changes yet.\n\n'
   fi
 fi
-details "Model changes$( [ "$state" = running ] && echo ' so far') (apply in mole-formal-analysis with <code>git apply</code>)" "$out/model.patch" 20000
+details "Lean model changes$( [ "$state" = running ] && echo ' so far') (apply in mole-formal-analysis with <code>git apply</code>)" "$out/model.patch" 20000
 [ "$state" = running ] || printf '[Run log and artifacts](%s)\n' "$RUN_URL"
