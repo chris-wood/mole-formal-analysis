@@ -1,4 +1,4 @@
-import MoleGames.MacAdv
+import MoleGames.AuthAdv
 import MoleGames.Moderation.Props
 import MoleGames.Moderation.Attacks
 
@@ -34,16 +34,16 @@ open OracleComp OracleSpec ENNReal
 namespace MoleGames.Moderation
 
 variable {M R N T I K : Type} [DecidableEq M] [DecidableEq R] [DecidableEq N] [DecidableEq T] [DecidableEq I]
-variable (sch : MacScheme I K (Msg R N T) T) (fx : Fixes) (keyOf : R → I) (mk : I → M)
+variable (sch : AuthScheme I K (Msg R N T) T) (fx : Fixes) (keyOf : R → I) (mk : I → M)
   (A : Adversary M R N T)
 
 /-- Every reachable state of the moderation game satisfies the invariant. -/
 theorem inv_reachable (z : (Unit × ModState R N T) × MState I R N T)
     (hz : z ∈ support (game sch fx keyOf mk A)) : Inv fx keyOf mk z.1.2 z.2 := by
-  unfold game macExp at hz
+  unfold game authExp at hz
   rw [mem_support_bind_iff] at hz
   obtain ⟨ks, -, hz⟩ := hz
-  exact OracleComp.simulateQ_run_simulateQ_run_preservesInv (macImpl sch ks) (modImpl fx keyOf mk)
+  exact OracleComp.simulateQ_run_simulateQ_run_preservesInv (authImpl sch ks) (modImpl fx keyOf mk)
     (Inv fx keyOf mk) (fun t s q h z hz => inv_step sch ks fx keyOf mk t s q h z hz) A _ _
     (inv_init fx keyOf mk) hz
 
@@ -104,36 +104,78 @@ theorem S8_game (hfix : fx.spendNonce = true) :
   by_contra hc
   exact hn (S8_of_inv (inv_reachable sch fx keyOf mk A z hz) (by simpa using hc) hfix)
 
-/-! ## The attacks, at the level of the game -/
+/-! ## Against the three authenticator properties
+
+The same bounds, stated against the three properties every deployment has to provide
+(`AuthAdv`): unforgeability within a role, role separation, and binding to contents and index.
+-/
+
+/-- The three properties of the authenticator, on the reduction. -/
+noncomputable def splitAdv : ℝ≥0∞ :=
+  freshAdv sch (reduction fx keyOf mk A) + roleAdv Msg.role sch (reduction fx keyOf mk A) +
+    bindAdv Msg.role sch (reduction fx keyOf mk A)
+
+theorem S7_game_split :
+    Pr{let z ← game sch fx keyOf mk A}[¬ S7 keyOf z.1.2.log] ≤ splitAdv sch fx keyOf mk A :=
+  (S7_game sch fx keyOf mk A).trans (ufAdv_le_split _ _ _)
+
+theorem S9_game_split (hfix : Function.Injective keyOf ∨ fx.origin = true) :
+    Pr{let z ← game sch fx keyOf mk A}[¬ S9 keyOf z.1.2.log] ≤ splitAdv sch fx keyOf mk A :=
+  (S9_game sch fx keyOf mk A hfix).trans (ufAdv_le_split _ _ _)
+
+theorem S10b_game_split :
+    Pr{let z ← game sch fx keyOf mk A}[¬ S10b keyOf mk z.1.2.log] ≤ splitAdv sch fx keyOf mk A :=
+  (S10b_game sch fx keyOf mk A).trans (ufAdv_le_split _ _ _)
+
+theorem S10_game_split (hzero : fx.zeroDefault = true) (hone : fx.oneUpdate = true) :
+    Pr{let z ← game sch fx keyOf mk A}[¬ S10 keyOf mk z.1.2.log] ≤ splitAdv sch fx keyOf mk A :=
+  (S10_game sch fx keyOf mk A hzero hone).trans (ufAdv_le_split _ _ _)
+
+theorem S10_game_nonce_split (hzero : fx.zeroDefault = true) (hnonce : fx.spendNonce = true) :
+    Pr{let z ← game sch fx keyOf mk A}[¬ S10 keyOf mk z.1.2.log] ≤
+      splitAdv sch fx keyOf mk A + collAdv sch (reduction fx keyOf mk A) :=
+  (S10_game_nonce sch fx keyOf mk A hzero hnonce).trans (by
+    gcongr
+    exact ufAdv_le_split _ _ _)
+
+/-! ## The attacks, at the level of the game
+
+Against the draft's deterministic MAC construction, for any MAC `f` and key generation `kg`. -/
+
+section attacks
+
+variable (kg : ProbComp (I → K)) (f : K → Msg R N T → T)
 
 /-- Without `FIX_SPEND_NONCE`, the replay adversary breaks S8 with probability 1. -/
 theorem replay_game (r : R) (nf : N) (hfix : fx.spendNonce = false) :
-    Pr{let z ← game sch fx keyOf mk (replayAttacker r nf)}[¬ S8 z.1.2.log] = 1 := by
+    Pr{let z ← game (AuthScheme.ofMac kg f) fx keyOf mk (replayAttacker r nf)}[¬ S8 z.1.2.log] = 1 := by
   refine prEvent_eq_one_of_forall_mem_support _ _ fun z hz => ?_
-  unfold game macExp at hz
+  unfold game authExp at hz
   rw [mem_support_bind_iff] at hz
   obtain ⟨ks, -, hz⟩ := hz
-  exact replay_breaks_S8 sch ks fx keyOf mk r nf hfix z hz
+  exact replay_breaks_S8 kg f ks fx keyOf mk r nf hfix z hz
 
 /-- With one key shared by two RPs and no `FIX_ORIGIN`, the cross-RP adversary breaks S9 with
 probability 1. -/
 theorem crossRP_game (r1 r2 : R) (nf : N) (hne : r1 ≠ r2) (hkey : keyOf r1 = keyOf r2)
     (hfix : fx.origin = false) :
-    Pr{let z ← game sch fx keyOf mk (crossRPAttacker r1 r2 nf)}[¬ S9 keyOf z.1.2.log] = 1 := by
+    Pr{let z ← game (AuthScheme.ofMac kg f) fx keyOf mk (crossRPAttacker r1 r2 nf)}[¬ S9 keyOf z.1.2.log] = 1 := by
   refine prEvent_eq_one_of_forall_mem_support _ _ fun z hz => ?_
-  unfold game macExp at hz
+  unfold game authExp at hz
   rw [mem_support_bind_iff] at hz
   obtain ⟨ks, -, hz⟩ := hz
-  exact crossRP_breaks_S9 sch ks fx keyOf mk r1 r2 nf hne hkey hfix z hz
+  exact crossRP_breaks_S9 kg f ks fx keyOf mk r1 r2 nf hne hkey hfix z hz
 
 /-- Without `FIX_ZERO_DEFAULT`, the finalize adversary breaks S10 with probability 1. -/
 theorem finalize_game (r : R) (nf : N) (hfix : fx.zeroDefault = false) (m : M)
     (hm : mk (keyOf r) = m) :
-    Pr{let z ← game sch fx keyOf mk (finalizeAttacker r m nf)}[¬ S10 keyOf mk z.1.2.log] = 1 := by
+    Pr{let z ← game (AuthScheme.ofMac kg f) fx keyOf mk (finalizeAttacker r m nf)}[¬ S10 keyOf mk z.1.2.log] = 1 := by
   refine prEvent_eq_one_of_forall_mem_support _ _ fun z hz => ?_
-  unfold game macExp at hz
+  unfold game authExp at hz
   rw [mem_support_bind_iff] at hz
   obtain ⟨ks, -, hz⟩ := hz
-  exact finalize_breaks_S10 sch ks fx keyOf mk r nf hfix m hm z hz
+  exact finalize_breaks_S10 kg f ks fx keyOf mk r nf hfix m hm z hz
+
+end attacks
 
 end MoleGames.Moderation

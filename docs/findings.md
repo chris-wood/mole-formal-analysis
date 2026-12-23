@@ -53,6 +53,20 @@ unlinkability and Anchor hiding).
    way to keep the Moderator from seeing who lost a Credential. Tamarin's
    `P_CRED` run doesn't model the Moderator answering the challenge pair.
 
+6. **The draft's example MAC inputs don't separate the three values** (Lean
+   only: `Deploy.draftEnc_collision`, `Deploy.macDraft_roleAdv`,
+   `Deploy.lookupBytes_roleAdv`). Under one shared key, with 2-octet lengths,
+   a spend context input with real Moderator URL and origin is byte for byte a
+   refund context input, so a value issued as one verifies as the other,
+   whatever the MAC. This is a property of the encoding, not an end-to-end
+   attack: an attacker still needs an honest party to produce the colliding
+   value. The fix (a per-value label, a zero octet and 2-octet lengths, or a
+   key per value) is proved to separate them (`Deploy.taggedEnc_injective`,
+   `Deploy.macTagged_ufAdv`, `Deploy.macPerRole_ufAdv`). Signatures need
+   strong unforgeability for the proofs (`Deploy.sig_malleable_ufAdv`), and a
+   lookup with records kept per value admits no forgery at all
+   (`Deploy.lookup_ufAdv`).
+
 ## Spec inconsistencies (from reading, not from the model)
 
 - ctx_red and challenge_digest are defined differently in the anchor and moderator drafts.
@@ -105,7 +119,7 @@ compromise and Moderator credential-key compromise, as Tamarin's does.
   with the fix off, for any MAC and any key.
 - Composed: one game joins the credential game to the moderation game, so a
   spend needs a VOLE-ACT presentation the Moderator accepts. S4 to S10b all
-  hold in it. Its bounds are the probabilities of the events that break HMAC
-  or VOLE-ACT in the joint game; the final step from each event to that
-  primitive's own advantage is the standard one and isn't formalized.
+  hold in it, bounded by the authenticator's and VOLE-ACT's own advantages
+  against explicit reductions that run the other primitive themselves
+  (`Composed.*_std`).
 - Not covered: EC-IHAT and EC-ACT (dropped), so finding 4 is Tamarin only.

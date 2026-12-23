@@ -1,4 +1,4 @@
-import MoleGames.Mac
+import MoleGames.Auth
 
 /-!
 # Moderation game (draft-authors-mole-http-moderation)
@@ -86,6 +86,20 @@ inductive Msg
   /-- Refund MAC input: `state ‖ receipt`. -/
   | refund (st : UState) (rc : Receipt N T)
 deriving DecidableEq
+
+/-- The three roles of an authenticated value. -/
+inductive MsgRole
+  | spend
+  | receipt
+  | refund
+deriving DecidableEq, Repr
+
+variable {R N T} in
+/-- The role of a message: spend context, receipt or refund context. -/
+def Msg.role : Msg R N T → MsgRole
+  | .spend .. => .spend
+  | .receipt .. => .receipt
+  | .refund .. => .refund
 
 /-- Where an RP session stands. -/
 inductive Phase
@@ -189,7 +203,7 @@ def defaultState (fx : Fixes) : UState := if fx.zeroDefault then .blocked else .
 variable [DecidableEq M] [DecidableEq R] [DecidableEq N] [DecidableEq T] {I : Type} [DecidableEq I]
 
 /-- The monad the honest parties run in: their state, over the MAC oracles. -/
-abbrev ModM (I R N T : Type) := StateT (ModState R N T) (OracleComp (MacSpec I (Msg R N T) T))
+abbrev ModM (I R N T : Type) := StateT (ModState R N T) (OracleComp (AuthSpec I (Msg R N T) T))
 
 section Handlers
 
@@ -203,7 +217,7 @@ def nfUsed (used : List (R × N)) (m : M) (nf : N) : Bool :=
 def challengeImpl (r : R) : ModM I R N T (Answer R N T) := do
   let s ← get
   let sc ← (tagQ (keyOf r) (Msg.spend (nonceOf fx s.next) (originOf fx r)) :
-    OracleComp (MacSpec I (Msg R N T) T) T)
+    OracleComp (AuthSpec I (Msg R N T) T) T)
   set { s with
     next := s.next + 1
     sessions := Function.update s.sessions s.next
@@ -215,9 +229,9 @@ def presentImpl (r : R) (n : ℕ) (o : Option R) (sc : T) (nf : N) (deferred : B
     ModM I R N T (Answer R N T) := do
   let s ← get
   if o = originOf fx r ∧ nfUsed keyOf mk s.usedNf (mk (keyOf r)) nf = false then do
-    let ok ← (verQ (keyOf r) (Msg.spend n o) sc : OracleComp (MacSpec I (Msg R N T) T) Bool)
+    let ok ← (verQ (keyOf r) (Msg.spend n o) sc : OracleComp (AuthSpec I (Msg R N T) T) Bool)
     if ok then do
-      let t ← (tagQ (keyOf r) (Msg.receipt sc nf o) : OracleComp (MacSpec I (Msg R N T) T) T)
+      let t ← (tagQ (keyOf r) (Msg.receipt sc nf o) : OracleComp (AuthSpec I (Msg R N T) T) T)
       if deferred then
         set { s with
           usedNf := (r, nf) :: s.usedNf
@@ -239,7 +253,7 @@ def acceptImpl (sid : ℕ) (rc : Receipt N T) : ModM I R N T (Answer R N T) := d
   | some ss =>
     if ss.phase = .challenged then do
       let ok ← (verQ (keyOf ss.rp) (Msg.receipt ss.sc rc.nf ss.o) rc.tag :
-        OracleComp (MacSpec I (Msg R N T) T) Bool)
+        OracleComp (AuthSpec I (Msg R N T) T) Bool)
       if ok then do
         set { s with
           sessions := Function.update s.sessions sid (some { ss with phase := .established rc })
@@ -258,7 +272,7 @@ def refundImpl (sid : ℕ) (st : UState) : ModM I R N T (Answer R N T) := do
     | .established rc =>
       if fx.oneUpdate = true ∧ rc ∈ s.decided then return .rejected
       else do
-        let t ← (tagQ (keyOf ss.rp) (Msg.refund st rc) : OracleComp (MacSpec I (Msg R N T) T) T)
+        let t ← (tagQ (keyOf ss.rp) (Msg.refund st rc) : OracleComp (AuthSpec I (Msg R N T) T) T)
         set { s with
           sessions := Function.update s.sessions sid (some { ss with phase := .decided rc st })
           decided := rc :: s.decided
@@ -273,7 +287,7 @@ def finalizeImpl (m : M) (rc : Receipt N T) (st : UState) (t : T) :
   let s ← get
   match s.pending.find? (fun p => decide (mk (keyOf p.1) = m ∧ p.2 = rc)) with
   | some p => do
-    let ok ← (verQ (keyOf p.1) (Msg.refund st rc) t : OracleComp (MacSpec I (Msg R N T) T) Bool)
+    let ok ← (verQ (keyOf p.1) (Msg.refund st rc) t : OracleComp (AuthSpec I (Msg R N T) T) Bool)
     if ok then do
       set { s with
         pending := s.pending.erase p
@@ -309,7 +323,7 @@ def corruptImpl (r : R) : ModM I R N T (Answer R N T) := do
 def forgeImpl (r : R) (m : Msg R N T) : ModM I R N T (Answer R N T) := do
   let s ← get
   if leakedB keyOf s.log (keyOf r) then do
-    let t ← (tagQ (keyOf r) m : OracleComp (MacSpec I (Msg R N T) T) T)
+    let t ← (tagQ (keyOf r) m : OracleComp (AuthSpec I (Msg R N T) T) T)
     return .tag t
   else return .rejected
 
@@ -330,14 +344,14 @@ end Handlers
 /-- The MAC adversary that runs the whole moderation game against a moderation adversary,
 asking the MAC oracles wherever an honest party computes or checks an HMAC. -/
 def reduction (fx : Fixes) (keyOf : R → I) (mk : I → M) (A : Adversary M R N T) :
-    OracleComp (MacSpec I (Msg R N T) T) (Unit × ModState R N T) :=
+    OracleComp (AuthSpec I (Msg R N T) T) (Unit × ModState R N T) :=
   (simulateQ (modImpl fx keyOf mk) A).run (ModState.init R N T)
 
 /-- The moderation game: keys sampled, honest parties run with the real HMAC. -/
-def game {K : Type} (sch : MacScheme I K (Msg R N T) T) (fx : Fixes) (keyOf : R → I)
+def game {K : Type} (sch : AuthScheme I K (Msg R N T) T) (fx : Fixes) (keyOf : R → I)
     (mk : I → M) (A : Adversary M R N T) :
-    ProbComp ((Unit × ModState R N T) × MacState I (Msg R N T) T) :=
-  macExp sch (reduction fx keyOf mk A)
+    ProbComp ((Unit × ModState R N T) × AuthState I (Msg R N T) T) :=
+  authExp sch (reduction fx keyOf mk A)
 
 /-! ## Properties, as predicates on the event log -/
 
