@@ -71,3 +71,9 @@ open MoleGames
 #print axioms Composed.S10_std
 #print axioms Composed.S10_std_nonce
 #print axioms Composed.S10b_std
+#print axioms WebBotAuth.binding_std
+#print axioms WebBotAuth.vouched_std
+#print axioms WebBotAuth.swap_game
+#print axioms WebBotAuth.onceEach_game
+#print axioms WebBotAuth.Hiding.hiding_fresh
+#print axioms WebBotAuth.Hiding.hiding_prf

@@ -75,6 +75,31 @@ the parties that key covers; both models state that escape explicitly.
   goal needs a rule against selective failure (see `docs/findings.md`,
   finding 5).
 
+### Binding Web Bot Auth to MOLE
+
+When an agent operator pays with MOLE, the RP ties the payment to the
+operator's Web Bot Auth key: the spend context carries a salted commitment to
+the key id, the receipt covers the spend context, and the receipt is posted
+with a signature under that key that covers the body. The Lean proofs
+(`lean/MoleGames/WebBotAuth/`, see `lean/README.md`) check:
+
+- **Receipt to key:** a payment is redeemed only under the key its challenge
+  committed to, so an attacker can't strip the operator's signature and
+  re-sign with its own key. This needs the commitment and the spend context's
+  authenticator, not the signature or the body digest.
+- **Signature to receipt:** a receipt POST accepted under an operator's key
+  carries a body that operator signed. This needs the body digest in the
+  signature; without it an attacker keeps the signature and swaps in its own
+  receipt, with certainty.
+- **Hiding:** the commitment tells the Moderator nothing about the key, and
+  two spends don't link through it, with fresh salts or salts from a PRF over
+  distinct nonces.
+
+Not covered: that the payer is one of the operator's own users. An operator
+can have any credential holder pay its challenges, so this binds operator
+accountability, not user membership. It also assumes operators sign with a
+shared key; a key per user would let the RP track users by the signature.
+
 `docs/findings.md` lists which goals hold on the drafts as written, the
 attacks found, and the proposed fixes.
 
