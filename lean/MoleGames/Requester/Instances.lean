@@ -56,8 +56,7 @@ theorem same_ident_resign {M : Type} [DecidableEq M] (kg : ProbComp (Unit → K)
     (f : K → WMsg C T → T) (H₀ : S → X → C) (ident : J ⊕ E → X) (cover : Hdr → Body T → M)
     (mech : AuthScheme J SK M Ev) (j : J) (e : E) (hsame : ident (.inl j) = ident (.inr e))
     (h : Hdr) (σ : Ev) (saltGen : ProbComp (ℕ → S)) :
-    Pr{let z ← game (AuthScheme.ofMac kg f) mech saltGen (commitIdent H₀ ident) false cover
-      (resignAttacker (E := E) j e h σ)}[¬ Bound z.1.2] = 1 :=
+    Pr{let z ← game (AuthScheme.ofMac kg f) mech saltGen (commitIdent H₀ ident) false cover (resignAttacker (E := E) j e h σ)}[¬ Bound z.1.2] = 1 :=
   resign_game kg f _ cover mech j e (fun r => by simp only [commitIdent, hsame]) h σ saltGen
 
 /-- An RP that puts nothing about the requester in the spend context, and doesn't keep the
@@ -66,8 +65,7 @@ theorem unbound_resign {M : Type} [DecidableEq M] (kg : ProbComp (Unit → K))
     (f : K → WMsg C T → T) (c : C) (cover : Hdr → Body T → M)
     (mech : AuthScheme J SK M Ev) (j : J) (e : E) (h : Hdr) (σ : Ev)
     (saltGen : ProbComp (ℕ → S)) :
-    Pr{let z ← game (AuthScheme.ofMac kg f) mech saltGen (fun _ _ => c) false cover
-      (resignAttacker (E := E) j e h σ)}[¬ Bound z.1.2] = 1 :=
+    Pr{let z ← game (AuthScheme.ofMac kg f) mech saltGen (fun _ _ => c) false cover (resignAttacker (E := E) j e h σ)}[¬ Bound z.1.2] = 1 :=
   resign_game kg f _ cover mech j e (fun _ => rfl) h σ saltGen
 
 /-! ## Message signatures that cover the body digest -/
@@ -136,8 +134,7 @@ succeeds with probability 1. For a DPoP proof this supposes that the RP takes th
 twice; an RP that remembers `jti` values leaves the attacker only the first use. -/
 theorem headers_only_swap (kg : ProbComp (Unit → K)) (f : K → WMsg C T → T)
     (kgR : ProbComp (J → SK)) (g : SK → Hdr → Ev) (j : J) (h : Hdr) :
-    Pr{let z ← game (AuthScheme.ofMac kg f) (AuthScheme.ofMac kgR g) saltGen H keep headerCover
-      (swapAttacker (E := E) j h)}[¬ Vouched z.1.2] = 1 :=
+    Pr{let z ← game (AuthScheme.ofMac kg f) (AuthScheme.ofMac kgR g) saltGen H keep headerCover (swapAttacker (E := E) j h)}[¬ Vouched z.1.2] = 1 :=
   swap_game kg f kgR g H keep headerCover h (fun _ _ _ => rfl) saltGen j
 
 /-- A bearer credential, such as a cookie or a bearer token: the evidence is the credential,
@@ -149,8 +146,7 @@ def bearer {M : Type} [DecidableEq M] (kgR : ProbComp (J → Ev)) : AuthScheme J
 receipt with it. -/
 theorem bearer_swap {M : Type} [DecidableEq M] (kg : ProbComp (Unit → K))
     (f : K → WMsg C T → T) (kgR : ProbComp (J → Ev)) (cover : Hdr → Body T → M) (j : J) (h : Hdr) :
-    Pr{let z ← game (AuthScheme.ofMac kg f) (bearer kgR) saltGen H keep cover
-      (swapAttacker (E := E) j h)}[¬ Vouched z.1.2] = 1 :=
+    Pr{let z ← game (AuthScheme.ofMac kg f) (bearer kgR) saltGen H keep cover (swapAttacker (E := E) j h)}[¬ Vouched z.1.2] = 1 :=
   swap_game kg f kgR (fun t _ => t) H keep cover h (fun _ _ _ => rfl) saltGen j
 
 end MoleGames.Requester
