@@ -179,6 +179,81 @@ most two simulation advantages. In P_CRED the two ideal worlds differ only in th
 two waiting Clients, and swapping that order maps one onto the other query by query
 (`idealExp_swap`). H1 is the same: in the ideal world no key guess is right.
 
+## Binding Web Bot Auth to MOLE (`WebBotAuth/`)
+
+An agent operator signs its requests with Web Bot Auth under key `K` (key id `t`). When it pays
+with MOLE, the RP ties the payment to that key, following the moderator draft's flow:
+
+1. At the challenge, the RP picks a fresh nonce `n` and a secret salt `r` (fresh, or
+   `PRF(site key, n)` for a stateless RP), computes `c = H(label, t, r)`, and puts `n` and `c` in
+   the spend context.
+2. The Moderator checks the spend context (`n` and `c` are opaque to it) and returns a receipt
+   over it, so the receipt commits to `t`.
+3. The agent posts the receipt to the response URL with a Web Bot Auth signature under `K` that
+   covers a digest of the body. The RP recomputes `c` from the signer's key id and `r`, checks the
+   spend context and receipt, marks `n` used, and opens a session for that key id.
+
+Binding goes both ways, and the two directions rest on different assumptions:
+
+| Lean theorem | Goal | Bound | Hypotheses |
+|---|---|---|---|
+| `WebBotAuth.binding_std` | **Receipt to key** (`Bound`): every receipt POST the RP accepts is under the key id its challenge committed to, so a payment can't be stripped of its signature and re-signed under another key | `ufAdvR msch (authRed …) + hashBindAdv H (hashRed …)` | none: any salts, any signature scheme, body digest or not |
+| `WebBotAuth.vouched_std` | **Signature to receipt** (`Vouched`): every receipt POST accepted under an honest operator's key id carries a body that operator signed | `ufAdvR ssch (sigRed …) + digestAdv dg (digRed …)` | the signature covers the body digest (`cov = true`) |
+| `WebBotAuth.swap_game` | the body-swap attack: the attacker keeps an operator's signature and swaps in its own receipt | `= 1` | no body digest (`cov = false`); deterministic MAC and signatures |
+| `WebBotAuth.onceEach_game` | each nonce opens at most one session | `0` | — |
+| `WebBotAuth.Hiding.hiding_fresh` | the Moderator's view of `c` hides the key id, and two spends don't link through it | `= hideAdv` | fresh secret salts |
+| `WebBotAuth.Hiding.hiding_prf` | the same for a stateless RP | `prfAdv + hideAdv + prfAdv` | `r = PRF(k, n)` with distinct nonces |
+
+The adversary in the binding game holds any keys except the honest operators', sees every
+challenge, receipt and signed request, can make the RP issue a challenge committed to any key id
+(including an honest operator's, as with a replayed signed request), can pay for any spend
+context (it may hold credentials, and any credential holder can be asked to pay), and can have an
+honest operator sign receipt POSTs of its choosing.
+
+Assumptions:
+
+- `ufAdvR msch`: the spend context and receipt authenticator (`Auth.lean`, so HMAC, signatures or
+  lookup, through `Deploy/` as for the moderation theorems).
+- `hashBindAdv H`: nobody finds a salt `r` and key ids `t ≠ t'` with `H r t = H r t'`. The
+  attacker in the protocol doesn't even see `r`, so this is stronger than needed.
+- `ufAdvR ssch`: strong unforgeability of the Web Bot Auth signature scheme (Ed25519 has it).
+- `digestAdv dg`: collision resistance of the body digest (`content-digest`).
+- `hideAdv H`: multi-instance hiding of the salted hash (see `Hiding.lean`; it follows from
+  single-instance hiding by a hybrid, and holds in the random-oracle model for salts of `κ` bits
+  up to about `q·Q / 2^κ`; neither step is mechanized).
+- `prfAdv F`: the salt PRF, queried at distinct nonces.
+
+What the analysis found:
+
+- Receipt-to-key binding needs neither the signature check nor the body digest. It comes from the
+  commitment and the authenticator: an attacker who re-signs under its own key makes the RP
+  recompute a different `c`, and the spend context then fails. So the RP must recompute `c` from
+  the signer's key id, never take it from the body.
+- The body digest is what makes the operator's signature vouch for the receipt. Without it,
+  anyone who sees one signed receipt POST can attach a different receipt committed to the same
+  key (`swap_game`), so the RP's record of what the operator presented can be filled with
+  payments the operator never made. Binding in the first sense still holds in that attack.
+- A stateful RP that stores `t` for each nonce gets receipt-to-key binding without any
+  commitment. The commitment is what lets the RP stay stateless (with `r = PRF(k, n)`) and lets
+  it prove to a third party, by revealing `r`, which key a payment was bound to.
+- For a stateless RP, nonces must not repeat: a repeated nonce repeats `r`, so the commitment for
+  the same key repeats and two spends link. With random nonces, add the birthday bound.
+
+What it does not prove:
+
+- **That the payer is one of the operator's own users.** An operator can forward a challenge to
+  any credential holder and have them pay. This binds *operator accountability* (the payment is
+  usable only under the operator's key), not *user membership*. The game models this directly:
+  the adversary can pay for any spend context.
+- **Operators sign with one shared key.** With a key per user, the signature itself would let the
+  RP track users, whatever the commitment hides from the Moderator.
+- **Later requests in the session.** The RP sets a session cookie tied to `t` and later requests
+  need the cookie and `K`'s signature; the game stops at opening the session, and the step after
+  is the signature scheme's unforgeability.
+- **Replay of the signed POST itself.** An on-path attacker who replays the operator's own signed
+  POST first gets the cookie, but the cookie is tied to `t`, so it is useless without `K`. Whether
+  Web Bot Auth's nonce stops the replay is not modeled.
+
 ## Modeling choices
 
 How the model matches Tamarin's:
@@ -245,6 +320,10 @@ Where it is narrower than Tamarin:
 | `MoleGames/Hybrid.lean` | Coin oracles for reductions, and running one game's oracles locally inside a reduction. |
 | `MoleGames/ComposedReduction.lean` | The reductions from the composed game to each primitive; the composed goals against standard assumptions. |
 | `MoleGames/Lens.lean`, `Moderation/Frame.lean` | Helpers for the composed game: running one game's handler on its half of a joint state, and how each moderation query changes the accepted presentations. |
+| `MoleGames/WebBotAuth/Defs.lean` | The Web Bot Auth and MOLE binding game: challenge with a salted commitment to the key id, Moderator, operator signing, receipt POST; `Bound`, `Vouched`, `OnceEach`. |
+| `MoleGames/WebBotAuth/Binding.lean` | Its invariant, the reductions to the authenticator, the signature scheme, the hash and the body digest, and the two binding theorems. |
+| `MoleGames/WebBotAuth/Attack.lean` | The body-swap attack when the signature leaves out the body digest. |
+| `MoleGames/WebBotAuth/Hiding.lean` | The commitment hides the key id from the Moderator, with fresh or PRF-derived salts. |
 | `scripts/CheckAxioms.lean` | Prints the axioms each main theorem uses. |
 
 ## Building
