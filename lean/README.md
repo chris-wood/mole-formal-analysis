@@ -1,15 +1,15 @@
 # Game-based proofs of the MOLE security and privacy goals (Lean 4)
 
-A computational model of the MOLE drafts at the pinned commit (`7440ecb`), with game-based
-proofs of every goal the Tamarin model checks: the trace properties of
-`model/mole_security.spthy` and the privacy properties of `model/mole_privacy.spthy`, the latter
-as indistinguishability games. Where Tamarin treats HMAC and VOLE-IHAT/VOLE-ACT as perfect, here
-each primitive is an abstract scheme and every bound is stated against a named assumption about
-it. The top-level `README.md` describes each goal in plain language.
+A computational model of the MOLE drafts at the pinned commit (`analysis/pin.json`), with
+game-based proofs of the security goals and of the privacy goals as indistinguishability games.
+Each primitive (HMAC, VOLE-IHAT, VOLE-ACT) is an abstract scheme and every bound is stated
+against a named assumption about it. The top-level `README.md` describes each goal in plain
+language. This is the repo's only model: the symbolic Tamarin model it replaced was retired on
+2026-12-23 (`docs/findings.md` keeps its results as history).
 
 Scope follows the current focus: the HTTP moderation draft is primary, and only the VOLE
-schemes (VOLE-IHAT, VOLE-ACT) are modeled. EC-IHAT/EC-ACT are left out, so the Tamarin
-`P_CROSS_ECIHAT` linkage (an EC-IHAT finding) has no Lean counterpart.
+schemes (VOLE-IHAT, VOLE-ACT) are modeled. EC-IHAT/EC-ACT are left out, so finding 4 in
+`docs/findings.md` (the EC-IHAT linkage across Moderators) has no Lean counterpart.
 
 ## Framework: VCV-io
 
@@ -22,7 +22,7 @@ schemes (VOLE-IHAT, VOLE-ACT) are modeled. EC-IHAT/EC-ACT are left out, so the T
 - It has interop with Rust extraction (`Interop/Hax`, `Interop/Aeneas`), which is the path to
   checking `vole-mole-rs` against these definitions later (see below).
 - The alternatives don't fit: SSProve and FCF are Coq, CryptoLib is Lean 3, and DyLean is a
-  symbolic (Dolev-Yao) model like Tamarin, not a computational one.
+  symbolic (Dolev-Yao) model, not a computational one.
 
 ## What is proved and what is assumed
 
@@ -30,40 +30,40 @@ Every theorem below is proved with no `sorry` and no axiom beyond Lean's standar
 (`propext`, `Classical.choice`, `Quot.sound`); `scripts/CheckAxioms.lean` checks this in CI.
 "Bound" is the adversary's success probability against the property in the game.
 
-| Lean theorem | Tamarin lemma | Bound | Hypotheses |
+| Lean theorem | Goal | Bound | Hypotheses |
 |---|---|---|---|
-| `Endorsement.S1S2_game` | `S1_redemption_traces_to_grant`, `S2_at_most_limit_per_moderator` | `ihatOneMoreAdv` | — |
-| `Endorsement.S3_game` | `S3a_redemption_bound_to_issuance_request`, `S3b_redemption_bound_to_moderator` | `ihatMalleateAdv` | `challenge_digest` injective |
-| `Credential.S4_game` | `S4_presentation_traces_to_issuance` with `H2_stored_credential_was_issued`, counted, at each Moderator whose credential key didn't leak; blocked issuances add no budget | `actOneMoreAdv` | — |
-| `Credential.S6_game` | `S6_revoked_credential_never_accepted`, per Credential, unless the Moderator was corrupted (Tamarin's `CorruptModerator` escape) | `actHonestForgeAdv` | — |
-| `Privacy.Endorsement.H1_game` | `H1_endorsement_key_secret` | `ihatSimAdv` | — |
-| `Privacy.Endorsement.unlinkability` | `P_GRANT`, `P_CROSS`, `P_MULTI` (VOLE-IHAT) | `ihatSimAdv` twice | — |
-| `Privacy.Credential.cred_unlinkability` | `P_CRED`, including the challenge Clients' replacement requests | `actSimAdv` twice | the selective-failure rule (below) |
-| `Privacy.Credential.selective_failure_links` | selective-failure tagging on the update chain (no Tamarin lemma) | `= 1` | the draft as written; some response passes the Client's check and some fails it |
-| `Moderation.S5_game` | `S5_one_acceptance_per_credential`, per Moderator | `0` | — |
-| `Moderation.S7_game` | `S7_receipt_implies_presentation` | `ufAdv` | — |
-| `Moderation.S8_game` | `S8_receipt_single_session` | `collAdv` | `FIX_SPEND_NONCE` |
-| `Moderation.S9_game` | `S9_receipt_bound_to_rp` | `ufAdv` | per-RP keys (`keyOf` injective) or `FIX_ORIGIN` |
-| `Moderation.S10_game` | `S10_rp_revocation_enforced` | `ufAdv` | `FIX_ZERO_DEFAULT` and `FIX_ONE_UPDATE` |
-| `Moderation.S10_game_nonce` | `S10_rp_revocation_enforced` | `ufAdv + collAdv` | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
-| `Moderation.S10b_game` | `S10b_refund_context_integrity` | `ufAdv` | — |
-| `Moderation.replay_game` | S8 attack (`shortcut.S8_receipt_single_session`) | `= 1` | `FIX_SPEND_NONCE` off |
-| `Moderation.crossRP_game` | S9 attack (`shortcut_shared.S9_shared_key_cross_rp_witness`) | `= 1` | two RPs share a key, `FIX_ORIGIN` off |
-| `Moderation.finalize_game` | S10 attack (`shortcut.S10_rp_revocation_enforced`) | `= 1` | `FIX_ZERO_DEFAULT` off |
+| `Endorsement.S1S2_game` | S1 (redemptions trace to grants), S2 (at most `presentation_limit` per Moderator) | `ihatOneMoreAdv` | — |
+| `Endorsement.S3_game` | S3a (bound to the issuance request), S3b (bound to the Moderator) | `ihatMalleateAdv` | `challenge_digest` injective |
+| `Credential.S4_game` | S4 (presentations trace to issuance) with H2, counted, at each Moderator whose credential key didn't leak; blocked issuances add no budget | `actOneMoreAdv` | — |
+| `Credential.S6_game` | S6 (revocation sticks), per Credential, unless the Moderator was corrupted | `actHonestForgeAdv` | — |
+| `Privacy.Endorsement.H1_game` | H1 (endorsement key secrecy) | `ihatSimAdv` | — |
+| `Privacy.Endorsement.unlinkability` | P_GRANT, P_CROSS, P_MULTI (VOLE-IHAT) | `ihatSimAdv` twice | — |
+| `Privacy.Credential.cred_unlinkability` | P_CRED, including the challenge Clients' replacement requests | `actSimAdv` twice | the selective-failure rule (below) |
+| `Privacy.Credential.selective_failure_links` | selective-failure tagging on the update chain (attack) | `= 1` | the draft as written; some response passes the Client's check and some fails it |
+| `Moderation.S5_game` | S5 (one acceptance per Credential), per Moderator | `0` | — |
+| `Moderation.S7_game` | S7 (receipts are real) | `ufAdv` | — |
+| `Moderation.S8_game` | S8 (one receipt, one session) | `collAdv` | `FIX_SPEND_NONCE` |
+| `Moderation.S9_game` | S9 (receipts stay with their RP) | `ufAdv` | per-RP keys (`keyOf` injective) or `FIX_ORIGIN` |
+| `Moderation.S10_game` | S10 (the RP's revoke wins) | `ufAdv` | `FIX_ZERO_DEFAULT` and `FIX_ONE_UPDATE` |
+| `Moderation.S10_game_nonce` | S10 | `ufAdv + collAdv` | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
+| `Moderation.S10b_game` | S10b (refunds can't be inflated) | `ufAdv` | — |
+| `Moderation.replay_game` | S8 attack: receipt replay across RP sessions | `= 1` | `FIX_SPEND_NONCE` off |
+| `Moderation.crossRP_game` | S9 attack: shared-key cross-RP receipt | `= 1` | two RPs share a key, `FIX_ORIGIN` off |
+| `Moderation.finalize_game` | S10 attack: client finalize skips the RP's revoke | `= 1` | `FIX_ZERO_DEFAULT` off |
 
 The composed game (`Composed.lean`) joins the credential game to the moderation game: a Client
 spends by showing a VOLE-ACT presentation that RP's Moderator checks, and only then does the
 moderation presentation run. It proves every moderation goal and S4 and S6 together, with S4
 and S6 now about the presentations the moderation protocol accepted:
 
-| Lean theorem | Tamarin lemma | Bound | Hypotheses |
+| Lean theorem | Goal | Bound | Hypotheses |
 |---|---|---|---|
-| `Composed.S4_game` | `S4_presentation_traces_to_issuance`, counted per Moderator | VOLE-ACT one-more event | — |
-| `Composed.S5_game` | `S5_one_acceptance_per_credential` | `0` | — |
-| `Composed.S6_game` | `S6_revoked_credential_never_accepted` | VOLE-ACT honest-forgery event | — |
+| `Composed.S4_game` | S4, counted per Moderator | VOLE-ACT one-more event | — |
+| `Composed.S5_game` | S5 | `0` | — |
+| `Composed.S6_game` | S6 | VOLE-ACT honest-forgery event | — |
 | `Composed.S7_game`, `S9_game`, `S10_game`, `S10b_game` | as above | MAC forgery event | as above |
-| `Composed.S8_game` | `S8_receipt_single_session` | MAC collision event | `FIX_SPEND_NONCE` |
-| `Composed.S10_game_nonce` | `S10_rp_revocation_enforced` | MAC forgery or collision event | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
+| `Composed.S8_game` | S8 | MAC collision event | `FIX_SPEND_NONCE` |
+| `Composed.S10_game_nonce` | S10 | MAC forgery or collision event | `FIX_ZERO_DEFAULT` and `FIX_SPEND_NONCE` |
 
 Here each bound is the probability, in the joint game, of the event that breaks one primitive
 (a MAC forgery or collision, a VOLE-ACT one-more or honest forgery). Each of those events is
@@ -108,17 +108,16 @@ two waiting Clients, and swapping that order maps one onto the other query by qu
 
 ## Modeling choices
 
-How the model matches Tamarin's:
+What the model includes:
 
 - Several Moderators. Each RP key belongs to one Moderator (`mk`), and each Moderator has its own
-  nullifier set and its own deferred updates. S5 is per Moderator, as in Tamarin. The privacy
+  nullifier set and its own deferred updates. S5 is per Moderator. The privacy
   games let the adversary run any number of Moderators (P_CROSS is a challenge at a second
   Moderator).
 - Key compromise. `corrupt r` leaks RP `r`'s key and `forge` then lets the adversary MAC with
-  it. As in Tamarin, S7 and S9 hold unless the accepting RP's key leaked earlier, and S10 and
-  S10b unless the key of some RP of the issuing Moderator leaked. The Lean S7 and S9
-  are slightly stronger than Tamarin's, where any leaked RP key of the Moderator excuses them.
-  A Moderator compromise (Tamarin `CorruptModerator`) leaks its credential key (`corrupt m` in
+  it. S7 and S9 hold unless the accepting RP's key leaked earlier, and S10 and S10b unless the
+  key of some RP of the issuing Moderator leaked.
+  A Moderator compromise leaks its credential key (`corrupt m` in
   the credential game, `corruptMod m` in the composed game) and all its RP keys (`corrupt` on
   each). S4 and S6 then hold at every other Moderator.
   In the privacy games the adversary already is every Anchor, Moderator and RP.
@@ -131,14 +130,13 @@ How the model matches Tamarin's:
   only what it already knows. A deployment needs some way to keep the Moderator from seeing
   who lost a Credential for that rule to hold.
 
-Where it is narrower than Tamarin:
+Where it is narrower than the drafts:
 
 - Presentation is idealized in the moderation game on its own (any new nullifier is
   accepted). The composed game removes that idealization, with the caveat on its bounds above.
 - P_CRED requires both challenge Credentials under the same configured Moderator key, which is
   the Client's key check (`NO_KEY_CHECK` off).
-- One accept per RP session. `FIX_ONE_UPDATE` is a global "decided" list, as in the Tamarin
-  `OneUpdate` restriction.
+- One accept per RP session. `FIX_ONE_UPDATE` is a global "decided" list.
 - S10 is proved under `FIX_ZERO_DEFAULT` with either `FIX_ONE_UPDATE` or `FIX_SPEND_NONCE`.
 - The MAC messages are a sum type, so the domain separation between receipt, spend context and
   refund context is assumed (an injective encoding), not checked against the drafts' bytes.
@@ -146,8 +144,8 @@ Where it is narrower than Tamarin:
 - S3 assumes `challenge_digest` is injective (idealized collision resistance of the hash).
 - The endorsement security game (S1 to S3b) models one Anchor; the privacy games and H1 let the
   adversary play any number of Anchors.
-- Counted forms: S1/S2 and S4 bound counts of accepted redemptions/presentations, which is the
-  computational version of Tamarin's per-trace injective lemmas.
+- Counted forms: S1/S2 and S4 bound counts of accepted redemptions/presentations, not a
+  per-trace match of each acceptance to its issuance.
 
 ## Layout
 

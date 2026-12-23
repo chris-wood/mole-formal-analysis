@@ -9,7 +9,7 @@ import VCVio.OracleComp.SimSemantics.Append.Core
 
 Event logs are lists with the newest event first. `AllPrec P log` says that every event `e` in the
 log satisfies `P e earlier`, where `earlier` is the part of the log recorded before `e`. This is
-how the Tamarin "`#j < #i`" ordering in a lemma is stated over a log.
+how "event `j` happened before event `i`" is stated over a log.
 -/
 
 namespace MoleGames

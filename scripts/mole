@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # One entry point for the analysis scripts, so a workflow can allow exactly
 # "mole ..." for Claude whatever its working directory is.
-#   mole run [run.py args]     run lemmas and compare to the baseline
-#   mole watch [watch.py args] diff the drafts against the pin
+#   mole check [check.py args]  build the Lean proofs and check every main theorem
+#   mole build                  lake build only (quick, after an edit)
+#   mole lean FILE              check one Lean file against the project (scratch work)
+#   mole watch [watch.py args]  diff the drafts against the pin
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+lean_dir="$here/../lean"
 cmd="${1:-}"; shift || true
 case "$cmd" in
-  run)   exec python3 "$here/run.py" "$@" ;;
+  check) exec python3 "$here/check.py" "$@" ;;
+  build) cd "$lean_dir" && exec lake build ;;
+  lean)  f="$(realpath "${1:?usage: mole lean FILE}")"; cd "$lean_dir" && exec lake env lean "$f" ;;
   watch) exec python3 "$here/watch.py" "$@" ;;
-  *) echo "usage: mole run|watch [args]" >&2; exit 2 ;;
+  *) echo "usage: mole check|build|lean|watch [args]" >&2; exit 2 ;;
 esac

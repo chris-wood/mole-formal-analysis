@@ -5,10 +5,10 @@ import MoleGames.Basic
 # Endorsement privacy: P_GRANT, P_CROSS, P_MULTI, and H1
 
 The adversary plays every Anchor and every Moderator (it picks their keys, signatures and
-configurations), as in the Tamarin privacy theory. It drives honest Clients through grants and
+configurations). It drives honest Clients through grants and
 redemptions and may ask for a challenge: two Clients redeem at the same Moderator, and the
 adversary sees the two redemptions in an order that depends on a hidden bit `b`. It wins if it
-guesses `b`. One game covers the three Tamarin scenarios, depending on what the adversary does
+guesses `b`. One game covers the three privacy goals, depending on what the adversary does
 before the challenge:
 
 * `P_GRANT`: grant both Clients (by different Anchors), then challenge. Linking a redemption to
@@ -386,7 +386,7 @@ noncomputable def privAdv : ℝ :=
   |(Pr{let z ← privExp L sch ctxRed digest A false}[z.1 = true]).toReal -
     (Pr{let z ← privExp L sch ctxRed digest A true}[z.1 = true]).toReal|
 
-/-- **Redemption unlinkability** (Tamarin `P_GRANT`, `P_CROSS` and `P_MULTI`): no adversary
+/-- **Redemption unlinkability** (`P_GRANT`, `P_CROSS` and `P_MULTI`): no adversary
 playing every Anchor and Moderator can tell which of two Clients made a redemption, beyond the
 VOLE-IHAT simulation advantage of the two distinguishers it yields. -/
 theorem unlinkability :
@@ -423,7 +423,7 @@ theorem idealExp_h1 (A : OracleComp (Spec APK Sig Req St Mod Breq Nf Prf) (ℕ �
   simp at hz
   simp [hz]
 
-/-- **H1** (Tamarin `H1_endorsement_key_secret`): an adversary playing every Anchor and
+/-- **H1** (endorsement key secrecy): an adversary playing every Anchor and
 Moderator recovers an honest Client's endorsement key with probability at most the VOLE-IHAT
 simulation advantage. -/
 theorem H1_game (A : OracleComp (Spec APK Sig Req St Mod Breq Nf Prf) (ℕ × CK)) :

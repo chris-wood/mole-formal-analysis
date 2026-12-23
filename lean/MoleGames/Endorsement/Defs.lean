@@ -147,7 +147,7 @@ def ihatExp (L : ℕ) (sch : IhatScheme SK PK CK Cm Sig Ctx Dig Nf Prf) {α : Ty
 /-! ## The protocol game -/
 
 
-/-- Action facts of the endorsement part of the Tamarin model. -/
+/-- Events of the endorsement game, recorded in the log. -/
 inductive Event (Mod Breq Nf : Type)
   /-- `AnchorSigned(A, t)`, for an adversarial commitment or an honest Client. -/
   | anchorSigned

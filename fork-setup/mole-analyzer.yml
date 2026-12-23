@@ -4,17 +4,17 @@
 # "@analyzer" in the fork, from the fork's owner or a collaborator:
 #   - On an issue (in the issue body when it is opened, or in a comment): Claude
 #     proposes the spec change the issue asks for, makes the matching change to
-#     the MOLE model from chris-wood/mole-formal-analysis, runs the security
-#     analysis, and replies on the issue saying whether the change is sound. The
+#     the Lean model of MOLE from chris-wood/mole-formal-analysis, checks the
+#     proofs, and replies on the issue saying whether the change is sound. The
 #     spec change is pushed to the branch analyzer/issue-<number> in this fork;
 #     the model change is attached to the reply as a patch.
 #   - "@analyzer make a PR" on that issue opens a PR from that branch into this
 #     fork's default branch.
 #   - On a PR (comment or review comment): Claude analyzes the PR's spec change
-#     against the model and replies on the PR. Nothing is pushed.
+#     against the Lean model and replies on the PR. Nothing is pushed.
 # Every run posts one comment right away with a link to the live run. The
 # comment refreshes about once a minute with the spec and model changes made so
-# far and each lemma result as it comes in, and ends with the result.
+# far and each proof result as it comes in, and ends with the result.
 # Nothing here touches the upstream drafts repo or the analysis repo.
 #
 # Fork secrets (Settings > Secrets and variables > Actions):
@@ -167,8 +167,19 @@ jobs:
               echo "$EVENT_COMMENT"
             fi
           } > "$WORK/request.md"
-      - name: Install Tamarin
-        run: '"$MOLE_ANALYSIS_DIR/scripts/setup-tamarin.sh"'
+      - name: Key for the Lean build cache
+        id: lakekey
+        run: echo "key=lake-$(cat "$MOLE_ANALYSIS_DIR/lean/lean-toolchain" "$MOLE_ANALYSIS_DIR/lean/lake-manifest.json" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mole-analysis/lean/.lake
+          key: ${{ steps.lakekey.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.lakekey.outputs.key }}-
+      - name: Install Lean and check the proofs before the change
+        run: |
+          "$MOLE_ANALYSIS_DIR/scripts/setup-lean.sh"
+          export PATH="$HOME/.elan/bin:$PATH"
+          "$MOLE_ANALYSIS_DIR/scripts/mole" check --out "$WORK/out/before" --header "## Lean proofs before the change" || true
       - id: claude
         uses: anthropics/claude-code-action@v1
         with:
@@ -182,7 +193,8 @@ jobs:
             mole-analysis skill it points to. The analysis repo is
             ${{ runner.temp }}/mole-analysis (MOLE_ANALYSIS_DIR). Write results
             under ${{ runner.temp }}/analyzer/out, for example
-            `mole run --tier fast --out ${{ runner.temp }}/analyzer/out/fast`,
+            `mole check --out ${{ runner.temp }}/analyzer/out/after` (the
+            proofs as they were are already checked in out/before),
             and your final reply to ${{ runner.temp }}/analyzer/out/comment.md.
             People follow along in a comment that shows
             ${{ runner.temp }}/analyzer/out/progress.md: append one short line

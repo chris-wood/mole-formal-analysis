@@ -1,7 +1,8 @@
 # Daily: compare the drafts' main to analysis/pin.json. If a watched draft
-# changed, Claude updates the model from the diff (mole-analysis skill), the
-# workflow re-runs the fast tier itself, and opens a PR in this repo with the
-# pin bump, model edits, results and draft issue text. Nothing goes upstream.
+# changed, Claude updates the Lean model from the diff (mole-analysis skill),
+# the workflow re-checks the proofs itself, and opens a PR in this repo with
+# the pin bump, model edits, proof results and draft issue text. Nothing goes
+# upstream.
 name: Daily drafts check
 on:
   schedule:
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Compare drafts to the pin
@@ -26,16 +27,25 @@ jobs:
         id: branch
         if: steps.watch.outputs.changed == 'true'
         run: |
-          b="drafts/${{ steps.watch.outputs.head_short }}"
+          b="drafts-lean/${{ steps.watch.outputs.head_short }}"
           echo "name=$b" >> "$GITHUB_OUTPUT"
           if git ls-remote --exit-code origin "refs/heads/$b" > /dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install Tamarin
+      - uses: actions/cache@v4
         if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
-        run: scripts/setup-tamarin.sh && echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
+        with:
+          path: lean/.lake
+          key: lake-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-
+      - name: Install Lean and build the proofs as they are
+        if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
+        run: |
+          scripts/setup-lean.sh
+          echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
+          (cd lean && "$HOME/.elan/bin/lake" build)
       - name: Update the model from the drafts diff
         if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
         uses: anthropics/claude-code-action@v1
@@ -47,15 +57,15 @@ jobs:
             Daily drafts check. Read .claude/skills/mole-analysis/SKILL.md and follow it.
             out/watch.json and out/drafts.diff describe what changed in the MOLE drafts since
             the commit in analysis/pin.json (the new drafts are checked out in out/drafts).
-            Update the model for the change, run the fast tier into out/fast, and write your
-            report to out/report.md. Do not commit, push, open PRs or post anything: the
-            workflow does that after re-running the fast tier itself.
+            Update the Lean model in lean/ for the change, check it with `mole check --out out/check`,
+            and write your report to out/report.md. Do not commit, push, open PRs or post anything:
+            the workflow does that after re-checking the proofs itself.
           claude_args: >-
             --permission-mode acceptEdits
-            --max-turns 120
-            --allowedTools "Bash(mole:*),Bash(python3 scripts/run.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"
-      - name: Bump the pin and re-run the fast tier
-        id: fast
+            --max-turns 150
+            --allowedTools "Bash(mole:*),Bash(python3 scripts/check.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*),Bash(git diff:*),Read,Edit,Write,Glob,Grep"
+      - name: Bump the pin and re-check the proofs
+        id: lean
         if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
         run: |
           head="${{ steps.watch.outputs.head }}"
@@ -68,8 +78,8 @@ jobs:
           open(p, "w").write(json.dumps(d, indent=2) + "\n")
           PY
           set +e
-          python3 scripts/run.py --tier fast --jobs 2 --out out/fast-check \
-            --header "## Fast tier (re-run by the workflow, drafts ${head:0:7})"
+          python3 scripts/check.py --out out/lean-check \
+            --header "## Lean proof check (re-run by the workflow, drafts ${head:0:7})"
           echo "rc=$?" >> "$GITHUB_OUTPUT"
       - name: Open a PR
         if: steps.watch.outputs.changed == 'true' && steps.branch.outputs.exists == 'false'
@@ -78,11 +88,11 @@ jobs:
         run: |
           head="${{ steps.watch.outputs.head }}"
           b="${{ steps.branch.outputs.name }}"
-          rc="${{ steps.fast.outputs.rc }}"
+          rc="${{ steps.lean.outputs.rc }}"
           case "$rc" in
-            0) state="All fast-tier verdicts match the baseline." ;;
-            1) state="Some fast-tier verdicts differ from the baseline; see the table." ;;
-            *) state="A sanity lemma found no trace or a run errored: the results below are not trustworthy until the model is fixed." ;;
+            0) state="Every main theorem is proved, with no sorry and no extra axiom." ;;
+            1) state="Some main theorems are not proved (sorry, missing or an extra axiom); see the table. Those are not results." ;;
+            *) state="The Lean build failed, so nothing below is checked until the model is fixed." ;;
           esac
           {
             echo "Drafts moved from \`$(jq -r .pin out/watch.json | cut -c1-7)\` to \`${head:0:7}\`."
@@ -94,16 +104,16 @@ jobs:
             echo "**$state**"
             echo
             if [ -s out/report.md ]; then echo "## Analysis"; echo; cat out/report.md; echo; else echo "_Claude wrote no report; check the workflow log._"; echo; fi
-            cat out/fast-check/report.md
+            cat out/lean-check/report.md
           } > out/pr-body.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$b"
-          git add model analysis docs
-          git commit -m "Update model for drafts ${head:0:7}"
+          git add lean analysis docs
+          git commit -m "Update the Lean model for drafts ${head:0:7}"
           git push origin "$b"
           gh pr create --base main --head "$b" \
-            --title "Drafts ${head:0:7}: model update and results" \
+            --title "Drafts ${head:0:7}: Lean model update and proof check" \
             --body-file out/pr-body.md
       - uses: actions/upload-artifact@v4
         if: always()
@@ -113,5 +123,5 @@ jobs:
             out/*.json
             out/*.md
             out/*.diff
-            out/fast
-            out/fast-check
+            out/check
+            out/lean-check

@@ -24,12 +24,21 @@ jobs:
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@analyzer')) ||
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@analyzer') || contains(github.event.issue.title, '@analyzer')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - run: scripts/setup-tamarin.sh && echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: lean/.lake
+          key: lake-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-
+      - name: Install Lean and build the proofs as they are
+        run: |
+          scripts/setup-lean.sh
+          echo "$GITHUB_WORKSPACE/scripts" >> "$GITHUB_PATH"
+          (cd lean && "$HOME/.elan/bin/lake" build)
       - uses: anthropics/claude-code-action@v1
         with:
           trigger_phrase: "@analyzer"
@@ -38,6 +47,6 @@ jobs:
           github_token: ${{ github.token }}
           claude_args: >-
             --permission-mode acceptEdits
-            --max-turns 120
+            --max-turns 150
             --append-system-prompt-file .claude/analyzer-prompt.md
-            --allowedTools "Bash(mole:*),Bash(python3 scripts/run.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"
+            --allowedTools "Bash(mole:*),Bash(python3 scripts/check.py:*),Bash(python3 scripts/watch.py:*),Bash(git -C out/drafts log:*),Bash(git -C out/drafts show:*),Bash(git -C out/drafts diff:*)"

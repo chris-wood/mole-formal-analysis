@@ -1,18 +1,22 @@
 # @analyzer in your fork of the drafts repo
 
-`mole-analyzer.yml` runs the model in this repo against your fork's drafts when
+`mole-analyzer.yml` checks the Lean model in this repo against your fork's drafts when
 the fork's owner or a collaborator writes `@analyzer` in the fork:
 
 - **On an issue** (in its body when opened, or in a comment): Claude writes the
-  spec change the issue asks for, makes the matching model change, runs the
-  security analysis and replies on the issue with "Sound", "Not sound" or "Not
-  shown", the results table, the spec diff and the model patch. The spec change
+  spec change the issue asks for, makes the matching Lean model change, checks
+  the proofs and replies on the issue with "Sound", "Not sound" or "Not
+  shown", the proof results, the spec diff and the model patch. The spec change
   is pushed to the branch `analyzer/issue-<number>` in the fork. Comment
   `@analyzer` again with changes to update the same branch.
 - **`@analyzer make a PR`** on that issue opens a PR from that branch into the
   fork's default branch. The reply also has a compare link that does the same.
 - **On a PR** (comment or review comment): Claude analyzes the PR's spec change
   and replies on the PR. Nothing is pushed.
+
+Every run first checks the proofs as they are (`before`), then after the change
+(`after`); the status comment shows both as they run. The first run in a fork
+compiles VCV-io (several minutes); later runs reuse the Lean build cache.
 
 The model patch is not pushed to this repo; apply it here with `git apply` if
 you want to keep it. Nothing touches the upstream drafts repo.
@@ -22,6 +26,8 @@ you want to keep it. Nothing touches the upstream drafts repo.
 1. In the fork, add `.github/workflows/mole-analyzer.yml` (copy of this file) on
    the default branch. Comment-triggered workflows always run from the default
    branch.
+   After a change to `fork-setup/mole-analyzer.yml` here, copy it to the fork
+   again: the fork runs its own copy, with the scripts from this repo's main.
 2. Turn on Actions in the fork: the fork's Actions tab, "I understand my
    workflows, go ahead and enable them".
 3. Make a fine-grained personal access token: Resource owner you, Repository

@@ -23,25 +23,25 @@ the oracles of `Query`:
 * `finalize m rc st t`: Moderator `m` issues the deferred update for `rc` from a refund context;
 * `finalizeDefault m rc`: Moderator `m` issues the deferred update for `rc` with no refund
   context (client-initiated finalize);
-* `corrupt r`: RP `r`'s key leaks (Tamarin `RP_Compromise`; a Moderator compromise leaks the
+* `corrupt r`: RP `r`'s key leaks (a Moderator compromise leaks the
   keys of all its RPs, so it is every `corrupt r`);
 * `forge r m`: once a key of RP `r` has leaked, the adversary computes `HMAC(k_r, m)` itself.
 
 Credential presentations are idealized: the adversary picks any nullifier and the Moderator
 accepts it if it is fresh at that Moderator. This only strengthens the adversary; credential unforgeability is
-S4, stated separately. The properties carry the Tamarin corruption disjuncts: S7 and S9 fail
+S4, stated separately. The properties carry key-compromise escapes: S7 and S9 fail
 only if the key of the accepting RP leaked earlier, S10 and S10b only if the key of some RP of
-the Moderator that issued the update leaked, and S5 is per Moderator, as in Tamarin.
+the Moderator that issued the update leaked, and S5 is per Moderator.
 
-This mirrors the moderation rules of `model/mole_security.spthy`, including its fix flags.
-Each Tamarin action fact becomes an `Event` in the log, and each lemma a predicate on the log.
+Each protocol step records an `Event` in the log, and each property is a predicate on the log.
+The proposed fixes are the flags in `Fixes`.
 -/
 
 open OracleComp OracleSpec ENNReal
 
 namespace MoleGames.Moderation
 
-/-- The proposed fixes, as the `FIX_*` flags of the Tamarin model. -/
+/-- The proposed fixes, as `FIX_*` flags (see `docs/findings.md`). -/
 structure Fixes where
   /-- `FIX_SPEND_NONCE`: a fresh per-session nonce in the spend context. -/
   spendNonce : Bool := false
@@ -108,7 +108,7 @@ structure Session where
   /-- Where the session stands. -/
   phase : Phase N T
 
-/-- Action facts of the Tamarin model, as log events. -/
+/-- Events of the moderation game, recorded in the log. -/
 inductive Event
   /-- `PresAccept(M, R, k, sc)`: the Moderator accepted a presentation for RP `r`. -/
   | presAccept (r : R) (nf : N) (sc : T)
@@ -361,7 +361,7 @@ def S5 {I : Type} (keyOf : R → I) (mk : I → M) (log : List (Event R N T)) : 
 def KeyLeaked {I : Type} (keyOf : R → I) (log : List (Event R N T)) (i : I) : Prop :=
   ∃ r, Event.corruptRP r ∈ log ∧ keyOf r = i
 
-/-- Some RP of Moderator `m` was corrupted in `log` (Tamarin `Ex R2 #c. CorruptRP(R2, M) @ #c`). -/
+/-- Some RP of Moderator `m` was corrupted in `log`. -/
 def ModLeaked {I : Type} (keyOf : R → I) (mk : I → M) (log : List (Event R N T)) (m : M) : Prop :=
   ∃ r, Event.corruptRP r ∈ log ∧ mk (keyOf r) = m
 
