@@ -2,13 +2,14 @@ import MoleGames.Deps
 import MoleGames.Basic
 
 /-!
-# The commitment hides the operator key from the Moderator
+# The commitment hides the requester from the Moderator
 
-The Moderator sees each spend context, so it sees `n` and `c = H r t`. Operator keys are
-published (Web Bot Auth key directories), so the Moderator can list the candidate key ids and
-test each: hiding has to come from the salt `r`, which the RP keeps secret.
+The Moderator sees each spend context, so it sees `n` and `c = H r t`, with `t` the identifier of
+the requester. It can often list the candidates (Web Bot Auth keys are published in directories)
+and test each: hiding has to come from the salt `r`, which the RP keeps secret, from the Moderator
+too. The key the RP shares with the Moderator can't be the key that salts are derived from.
 
-The game lets the Moderator name, for each spend, two candidate key ids `(t₀, t₁)`; it sees the
+The game lets the Moderator name, for each spend, two candidate identifiers `(t₀, t₁)`; it sees the
 nonce and the commitment to `t_b` and must guess `b`. Linking two spends is a special case: ask
 `(t, t)` and then `(t, t')`. The spend context's authenticator value adds nothing: in the MAC
 deployment the Moderator holds the key and computes it from `(n, c)` itself, and in the other
@@ -34,11 +35,11 @@ deployments it is computed from `(n, c)` alone with the RP's own key, which a re
 
 open OracleComp OracleSpec ENNReal
 
-namespace MoleGames.WebBotAuth.Hiding
+namespace MoleGames.Requester.Hiding
 
 variable {S X C K : Type}
 
-/-- What the Moderator asks for: a spend whose key id is one of two candidates. It sees the
+/-- What the Moderator asks for: a spend for one of two candidate requesters. It sees the
 nonce and the commitment. -/
 @[reducible] def VSpec (X C : Type) := (X × X) →ₒ (ℕ × C)
 
@@ -151,4 +152,4 @@ theorem hiding_prf :
 
 end Theorems
 
-end MoleGames.WebBotAuth.Hiding
+end MoleGames.Requester.Hiding
