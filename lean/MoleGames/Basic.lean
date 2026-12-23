@@ -46,3 +46,26 @@ theorem AllPrec.imp {α : Type} {P Q : α → List α → Prop} (h : ∀ e l, P 
   | _ :: _, ⟨hx, hl⟩ => ⟨h _ _ hx, AllPrec.imp h hl⟩
 
 end MoleGames
+
+namespace MoleGames
+
+set_option hygiene false in
+/-- Substitute a support hypothesis `hz` of one of the shapes the honest-party handlers produce:
+an equation, or an equation under an issued value (a tag, signature or handle) drawn from the
+authenticator's `issue`. -/
+macro "subst_hz" : tactic => `(tactic| first
+  | subst hz
+  | (obtain ⟨_, -, rfl⟩ := hz)
+  | (obtain ⟨_, -, hz⟩ := hz; subst hz)
+  | (obtain ⟨_, ⟨_, -, rfl⟩⟩ := hz)
+  | (obtain ⟨_, _, rfl⟩ := hz))
+
+set_option hygiene false in
+/-- As `subst_hz`, for a hypothesis named `hz'`. -/
+macro "subst_hz'" : tactic => `(tactic| first
+  | subst hz'
+  | (obtain ⟨_, -, rfl⟩ := hz')
+  | (obtain ⟨_, -, hz'⟩ := hz'; subst hz')
+  | (obtain ⟨_, _, rfl⟩ := hz'))
+
+end MoleGames

@@ -48,12 +48,12 @@ theorem mem_rpAccKeys {sc : T} {nf : N} {l : List (Event R N T)} :
 
 end LogFacts
 
-@[simp] theorem MacState.afterVerify_false {X : Type} [DecidableEq X] (q : MacState I X T)
+@[simp] theorem AuthState.afterVerify_false {X : Type} [DecidableEq X] (q : AuthState I X T)
     (i : I) (m : X) (t : T) : q.afterVerify i m t false = q := by
-  cases q; simp [MacState.afterVerify]
+  cases q; simp [AuthState.afterVerify]
 
 
-variable (sch : MacScheme I K (Msg R N T) T) (ks : I → K) (fx : Fixes) (keyOf : R → I) (mk : I → M)
+variable (sch : AuthScheme I K (Msg R N T) T) (ks : I → K) (fx : Fixes) (keyOf : R → I) (mk : I → M)
 
 /-- A tag query that does not raise `collided` keeps tags injective. -/
 theorem noColl_afterTag {s s' : ModState R N T} {q : MState I R N T} {i : I} {m : Msg R N T}
@@ -63,10 +63,10 @@ theorem noColl_afterTag {s s' : ModState R N T} {q : MState I R N T} {i : I} {m 
   by_cases hc : (q.afterTag i m t).collided = true
   · exact Or.inl hc
   · right
-    obtain ⟨hq, hnew⟩ := MacState.afterTag_not_collided q i m (Bool.eq_false_iff.mpr hc)
+    obtain ⟨hq, hnew⟩ := AuthState.afterTag_not_collided q i m (Bool.eq_false_iff.mpr hc)
     have hold : NoColl fx s q := h.resolve_left (by simp [hq])
     refine ⟨?_, h8 hold⟩
-    simp only [MacState.afterTag_tagged, List.mem_cons]
+    simp only [AuthState.afterTag_tagged, List.mem_cons]
     rintro e1 (rfl | he1) e2 (rfl | he2) heq
     · exact ⟨rfl, rfl⟩
     · obtain ⟨h1, h2⟩ := hnew e2 he2 heq.symm
@@ -93,11 +93,11 @@ theorem good_afterTag_spend {s s' : ModState R N T} {q : MState I R N T} {i : I}
   · right
     refine ⟨?_, ?_, hlog ▸ g.acc, hlog ▸ g.upd, ?_⟩
     · intro i' sc nf o' t' he
-      simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
+      simp only [AuthState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
         and_false, false_and, false_or] at he
       rw [hlog]; exact g.rcpt i' sc nf o' t' he
     · intro i' st rc t' he
-      simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
+      simp only [AuthState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
         and_false, false_and, false_or] at he
       rw [hlog]; exact g.refund i' st rc t' he
     · intro sid ss rc hss hph
@@ -107,10 +107,10 @@ theorem good_afterTag_spend {s s' : ModState R N T} {q : MState I R N T} {i : I}
 
 theorem inv_challenge (r : R) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks) ((challengeImpl fx keyOf r).run s)).run q)) :
+    (hz : z ∈ support ((simulateQ (authImpl sch ks) ((challengeImpl fx keyOf r).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   simp [challengeImpl] at hz
-  subst hz
+  subst_hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
   refine ⟨⟨?_, ?_, ?_, hB.nodup, hB.used, hB.zero, hB.one, hB.dec, ?_⟩, ?_, ?_⟩
@@ -216,12 +216,12 @@ theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n :
       (keyOf r) (Msg.receipt sc nf (originOf fx r)) t).forged = true
     · exact Or.inl hf
     · right
-      rw [MacState.afterTag_forged] at hf
-      obtain ⟨hq, -⟩ := MacState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
+      rw [AuthState.afterTag_forged] at hf
+      obtain ⟨hq, -⟩ := AuthState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
       have g : Good fx keyOf mk s q := hG.resolve_left (by simp [hq])
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro i sc' nf' o t' he
-        simp only [MacState.afterTag_tagged, MacState.afterVerify_tagged, List.mem_cons,
+        simp only [AuthState.afterTag_tagged, AuthState.afterVerify_tagged, List.mem_cons,
           Prod.mk.injEq, Msg.receipt.injEq] at he
         rcases he with ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl⟩ | he
         · exact Or.inl ⟨r, rfl, rfl, by rw [hlog]; rcases hpre with rfl | rfl <;> simp⟩
@@ -229,7 +229,7 @@ theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n :
           · exact Or.inl ⟨r2, h1, h2, hsub _ h3⟩
           · exact Or.inr (KeyLeaked.mono keyOf hsub hl)
       · intro i st rc t' he
-        simp only [MacState.afterTag_tagged, MacState.afterVerify_tagged, List.mem_cons,
+        simp only [AuthState.afterTag_tagged, AuthState.afterVerify_tagged, List.mem_cons,
           Prod.mk.injEq, reduceCtorEq, and_false, false_and, false_or] at he
         rcases g.refund i st rc t' he with ⟨r', h1⟩ | hl
         · exact Or.inl ⟨r', hsub _ h1⟩
@@ -238,46 +238,46 @@ theorem inv_present_ok {s s' : ModState R N T} {q : MState I R N T} {r : R} {n :
       · rw [hlog]; rcases hpre with rfl | rfl <;> simp [S10b] <;> exact g.upd
       · intro sid ss rc hss hph
         rw [hsess] at hss
-        simp only [MacState.afterTag_tagged, MacState.afterVerify_tagged]
+        simp only [AuthState.afterTag_tagged, AuthState.afterVerify_tagged]
         exact List.mem_cons_of_mem _ (g.ver sid ss rc hss hph)
 
 theorem inv_present (r : R) (n : ℕ) (o : Option R) (sc : T) (nf : N) (d : Bool)
     (s : ModState R N T) (q : MState I R N T) (h : Inv fx keyOf mk s q)
     (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks)
+    (hz : z ∈ support ((simulateQ (authImpl sch ks)
       ((presentImpl fx keyOf mk r n o sc nf d).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   by_cases h1 : o = originOf fx r ∧ nfUsed keyOf mk s.usedNf (mk (keyOf r)) nf = false
   · obtain ⟨rfl, hnf⟩ := h1
-    by_cases hv : sch.mac (ks (keyOf r)) (Msg.spend n (originOf fx r)) = sc
+    by_cases hv : sch.verify ks q.tagged (keyOf r) (Msg.spend n (originOf fx r)) sc = true
     · cases d
       · simp [presentImpl, hnf, hv] at hz
-        subst hz
+        subst_hz
         exact inv_present_ok fx keyOf mk _ h hnf (Or.inr rfl) rfl rfl rfl rfl rfl
       · simp [presentImpl, hnf, hv] at hz
-        subst hz
+        subst_hz
         exact inv_present_ok fx keyOf mk [] h hnf (Or.inl rfl) rfl rfl rfl rfl rfl
     · simp [presentImpl, hnf, hv] at hz
-      subst hz
+      subst_hz
       exact h
   · simp [presentImpl, h1] at hz
-    subst hz
+    subst_hz
     exact h
 
 theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks) ((acceptImpl keyOf sid rc).run s)).run q)) :
+    (hz : z ∈ support ((simulateQ (authImpl sch ks) ((acceptImpl keyOf sid rc).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   rcases hs : s.sessions sid with _ | ss
-  · simp [acceptImpl, hs] at hz; subst hz; exact h
+  · simp [acceptImpl, hs] at hz; subst_hz; exact h
   by_cases hp : ss.phase = .challenged
   swap
-  · simp [acceptImpl, hs, hp] at hz; subst hz; exact h
-  by_cases hv : sch.mac (ks (keyOf ss.rp)) (Msg.receipt ss.sc rc.nf ss.o) = rc.tag
+  · simp [acceptImpl, hs, hp] at hz; subst_hz; exact h
+  by_cases hv : sch.verify ks q.tagged (keyOf ss.rp) (Msg.receipt ss.sc rc.nf ss.o) rc.tag = true
   swap
-  · simp [acceptImpl, hs, hp, hv] at hz; subst hz; exact h
+  · simp [acceptImpl, hs, hp, hv] at hz; subst_hz; exact h
   simp [acceptImpl, hs, hp, hv] at hz
-  subst hz
+  subst_hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
   have hlt : sid < s.next := by
@@ -353,7 +353,7 @@ theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MSta
   · by_cases hf : (q.afterVerify (keyOf ss.rp) (Msg.receipt ss.sc rc.nf ss.o) rc.tag true).forged = true
     · exact Or.inl hf
     · right
-      obtain ⟨hq, hin⟩ := MacState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
+      obtain ⟨hq, hin⟩ := AuthState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
       have g : Good fx keyOf mk s q := hG.resolve_left (by simp [hq])
       have he := hin rfl
       obtain ⟨-, hso, -⟩ := hB.sess sid ss hs
@@ -374,7 +374,7 @@ theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MSta
         · exact Or.inr hl
       · exact ⟨trivial, g.upd⟩
       · intro sid' ss' rc' hss' hph'
-        simp only [MacState.afterVerify_tagged]
+        simp only [AuthState.afterVerify_tagged]
         dsimp only at hss'
         by_cases hne : sid' = sid
         · subst hne
@@ -387,20 +387,20 @@ theorem inv_accept (sid : ℕ) (rc : Receipt N T) (s : ModState R N T) (q : MSta
 
 theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks) ((refundImpl fx keyOf sid st).run s)).run q)) :
+    (hz : z ∈ support ((simulateQ (authImpl sch ks) ((refundImpl fx keyOf sid st).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   rcases hs : s.sessions sid with _ | ss
-  · simp [refundImpl, hs] at hz; subst hz; exact h
+  · simp [refundImpl, hs] at hz; subst_hz; exact h
   rcases hph : ss.phase with _ | rc | _
-  · simp [refundImpl, hs, hph] at hz; subst hz; exact h
+  · simp [refundImpl, hs, hph] at hz; subst_hz; exact h
   swap
-  · simp [refundImpl, hs, hph] at hz; subst hz; exact h
+  · simp [refundImpl, hs, hph] at hz; subst_hz; exact h
   by_cases hdu : fx.oneUpdate = true ∧ rc ∈ s.decided
-  · simp [refundImpl, hs, hph, hdu.1, hdu.2] at hz; subst hz; exact h
+  · simp [refundImpl, hs, hph, hdu.1, hdu.2] at hz; subst_hz; exact h
   have hz' := hz
   simp [refundImpl, hs, hph, hdu] at hz'
   simp only [not_and] at hdu
-  subst hz'
+  subst_hz'
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
   have hlt : sid < s.next := by
@@ -466,13 +466,13 @@ theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I 
     · right
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro i sc nf o t he
-        simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
+        simp only [AuthState.afterTag_tagged, List.mem_cons, Prod.mk.injEq, reduceCtorEq,
           and_false, false_and, false_or] at he
         rcases g.rcpt i sc nf o t he with ⟨r2, h1, h2, h3⟩ | hl
         · exact Or.inl ⟨r2, h1, h2, List.mem_cons_of_mem _ h3⟩
         · exact Or.inr (KeyLeaked.mono keyOf (fun e he => List.mem_cons_of_mem _ he) hl)
       · intro i st' rc' t he
-        simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq,
+        simp only [AuthState.afterTag_tagged, List.mem_cons, Prod.mk.injEq,
           Msg.refund.injEq] at he
         rcases he with ⟨rfl, ⟨rfl, rfl⟩, rfl⟩ | he
         · exact Or.inl ⟨ss.rp, List.mem_cons_self⟩
@@ -482,7 +482,7 @@ theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I 
       · exact ⟨trivial, g.acc⟩
       · exact ⟨trivial, g.upd⟩
       · intro sid' ss' rc' hss' hph'
-        simp only [MacState.afterTag_tagged]
+        simp only [AuthState.afterTag_tagged]
         refine List.mem_cons_of_mem _ ?_
         dsimp only at hss'
         by_cases hne : sid' = sid
@@ -497,16 +497,16 @@ theorem inv_refund (sid : ℕ) (st : UState) (s : ModState R N T) (q : MState I 
 theorem inv_finalize (m : M) (rc : Receipt N T) (st : UState) (t : T) (s : ModState R N T)
     (q : MState I R N T) (h : Inv fx keyOf mk s q)
     (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks) ((finalizeImpl keyOf mk m rc st t).run s)).run q)) :
+    (hz : z ∈ support ((simulateQ (authImpl sch ks) ((finalizeImpl keyOf mk m rc st t).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   rcases hp : s.pending.find? (fun p => decide (mk (keyOf p.1) = m) && decide (p.2 = rc)) with
     _ | p
-  · simp [finalizeImpl, hp] at hz; subst hz; exact h
-  by_cases hv : sch.mac (ks (keyOf p.1)) (Msg.refund st rc) = t
+  · simp [finalizeImpl, hp] at hz; subst_hz; exact h
+  by_cases hv : sch.verify ks q.tagged (keyOf p.1) (Msg.refund st rc) t = true
   swap
-  · simp [finalizeImpl, hp, hv] at hz; subst hz; exact h
+  · simp [finalizeImpl, hp, hv] at hz; subst_hz; exact h
   simp [finalizeImpl, hp, hv] at hz
-  subst hz
+  subst_hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
   refine ⟨⟨hB.fresh, fun sid ss hss => by simpa using hB.sess sid ss hss, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
@@ -538,7 +538,7 @@ theorem inv_finalize (m : M) (rc : Receipt N T) (st : UState) (t : T) (s : ModSt
   · by_cases hf : (q.afterVerify (keyOf p.1) (Msg.refund st rc) t true).forged = true
     · exact Or.inl hf
     · right
-      obtain ⟨hq, hin⟩ := MacState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
+      obtain ⟨hq, hin⟩ := AuthState.afterVerify_not_forged q _ _ (Bool.eq_false_iff.mpr hf)
       have g : Good fx keyOf mk s q := hG.resolve_left (by simp [hq])
       have he := hin rfl
       have hsub : ∀ e ∈ s.log,
@@ -562,14 +562,14 @@ theorem inv_finalize (m : M) (rc : Receipt N T) (st : UState) (t : T) (s : ModSt
 
 theorem inv_finalizeDefault (m : M) (rc : Receipt N T) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks)
+    (hz : z ∈ support ((simulateQ (authImpl sch ks)
       ((finalizeDefaultImpl fx keyOf mk m rc).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   rcases hp : s.pending.find? (fun p => decide (mk (keyOf p.1) = m) && decide (p.2 = rc)) with
     _ | p
-  · simp [finalizeDefaultImpl, hp] at hz; subst hz; exact h
+  · simp [finalizeDefaultImpl, hp] at hz; subst_hz; exact h
   simp [finalizeDefaultImpl, hp] at hz
-  subst hz
+  subst_hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
   refine ⟨⟨hB.fresh, hB.sess, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
@@ -610,10 +610,10 @@ theorem inv_finalizeDefault (m : M) (rc : Receipt N T) (s : ModState R N T) (q :
 
 theorem inv_corrupt (r : R) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks) ((corruptImpl r).run s)).run q)) :
+    (hz : z ∈ support ((simulateQ (authImpl sch ks) ((corruptImpl r).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   simp [corruptImpl] at hz
-  subst hz
+  subst_hz
   dsimp only
   obtain ⟨hB, hC, hG⟩ := h
   have hsub : ∀ e ∈ s.log, e ∈ Event.corruptRP r :: s.log := fun e he => List.mem_cons_of_mem _ he
@@ -652,13 +652,13 @@ theorem inv_corrupt (r : R) (s : ModState R N T) (q : MState I R N T)
 
 theorem inv_forge (r : R) (m : Msg R N T) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks) ((forgeImpl keyOf r m).run s)).run q)) :
+    (hz : z ∈ support ((simulateQ (authImpl sch ks) ((forgeImpl keyOf r m).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   by_cases hl : leakedB keyOf s.log (keyOf r) = true
   swap
-  · simp [forgeImpl, hl] at hz; subst hz; exact h
+  · simp [forgeImpl, hl] at hz; subst_hz; exact h
   simp [forgeImpl, hl] at hz
-  subst hz
+  subst_hz
   dsimp only
   have hk := (leakedB_iff keyOf _ _).mp hl
   obtain ⟨hB, hC, hG⟩ := h
@@ -673,12 +673,12 @@ theorem inv_forge (r : R) (m : Msg R N T) (s : ModState R N T) (q : MState I R N
       refine ⟨?_, ?_, g.acc, g.upd,
         fun sid ss rc hss hph => List.mem_cons_of_mem _ (g.ver sid ss rc hss hph)⟩
       · intro i sc nf o t he
-        simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq] at he
+        simp only [AuthState.afterTag_tagged, List.mem_cons, Prod.mk.injEq] at he
         rcases he with ⟨rfl, -, -⟩ | he
         · exact Or.inr hk
         · exact g.rcpt i sc nf o t he
       · intro i st' rc' t he
-        simp only [MacState.afterTag_tagged, List.mem_cons, Prod.mk.injEq] at he
+        simp only [AuthState.afterTag_tagged, List.mem_cons, Prod.mk.injEq] at he
         rcases he with ⟨rfl, -, -⟩ | he
         · exact Or.inr hk
         · exact g.refund i st' rc' t he
@@ -686,7 +686,7 @@ theorem inv_forge (r : R) (m : Msg R N T) (s : ModState R N T) (q : MState I R N
 /-- Every oracle query preserves the invariant. -/
 theorem inv_step (t : Query M R N T) (s : ModState R N T) (q : MState I R N T)
     (h : Inv fx keyOf mk s q) (z : (Answer R N T × ModState R N T) × MState I R N T)
-    (hz : z ∈ support ((simulateQ (macImpl sch ks) ((modImpl fx keyOf mk t).run s)).run q)) :
+    (hz : z ∈ support ((simulateQ (authImpl sch ks) ((modImpl fx keyOf mk t).run s)).run q)) :
     Inv fx keyOf mk z.1.2 z.2 := by
   cases t with
   | challenge r => exact inv_challenge sch ks fx keyOf mk r s q h z hz
@@ -699,13 +699,13 @@ theorem inv_step (t : Query M R N T) (s : ModState R N T) (q : MState I R N T)
   | forge r m => exact inv_forge sch ks fx keyOf mk r m s q h z hz
 
 /-- The invariant holds at the start. -/
-theorem inv_init : Inv fx keyOf mk (ModState.init R N T) (MacState.init : MState I R N T) := by
+theorem inv_init : Inv fx keyOf mk (ModState.init R N T) (AuthState.init : MState I R N T) := by
   refine ⟨⟨fun _ _ => rfl, fun _ _ h => by simp [ModState.init] at h, fun _ _ _ _ h => by
     simp [ModState.init] at h, by simp [ModState.init], by simp [ModState.init],
     fun _ _ _ h => by simp [ModState.init] at h, fun _ _ _ _ _ _ h => by simp [ModState.init] at h,
     fun _ _ _ h => by simp [ModState.init] at h, fun _ _ _ h => by simp [ModState.init] at h⟩,
-    Or.inr ⟨by simp [MacState.init],
-    fun _ => by simp [ModState.init]⟩, Or.inr ⟨by simp [MacState.init], by simp [MacState.init],
+    Or.inr ⟨by simp [AuthState.init],
+    fun _ => by simp [ModState.init]⟩, Or.inr ⟨by simp [AuthState.init], by simp [AuthState.init],
     by simp [ModState.init], by simp [ModState.init, S10b],
     fun _ _ _ h => by simp [ModState.init] at h⟩⟩
 

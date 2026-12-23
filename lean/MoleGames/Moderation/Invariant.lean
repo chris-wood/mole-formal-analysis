@@ -21,7 +21,7 @@ namespace MoleGames.Moderation
 variable {M R N T I : Type} [DecidableEq M] [DecidableEq R] [DecidableEq N] [DecidableEq T] [DecidableEq I]
 
 /-- MAC game state of the moderation game. -/
-abbrev MState (I R N T : Type) := MacState I (Msg R N T) T
+abbrev MState (I R N T : Type) := AuthState I (Msg R N T) T
 
 variable (fx : Fixes) (keyOf : R → I) (mk : I → M)
 

@@ -35,6 +35,6 @@ jobs:
         run: |
           lake env lean scripts/CheckAxioms.lean | tee axioms.txt
           test "$(grep -c "depends on axioms" axioms.txt)" -eq "$(grep -c '^#print axioms' scripts/CheckAxioms.lean)"
-          if grep -v "depends on axioms: \[propext, Classical.choice, Quot.sound\]$" axioms.txt | grep -q .; then
+          if grep -v -E "depends on axioms: \[(propext|Classical.choice|Quot.sound)(, (propext|Classical.choice|Quot.sound))*\]$" axioms.txt | grep -q .; then
             echo "A theorem uses sorry or a nonstandard axiom" >&2; exit 1
           fi

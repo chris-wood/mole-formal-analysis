@@ -35,8 +35,8 @@ forgery (`oneMore`, `honestForged`), each raised only by a query of the adversar
 that primitive. The two key families are sampled independently, and each primitive's oracles
 touch only its own state (`run_onFst`, `run_onSnd`), which is the standard argument that each
 event's probability is that primitive's advantage against an adversary that runs the other
-primitive itself. That last step is not formalized: VCV-io adversaries over `MacSpec` or
-`ActSpec` have no randomness oracle with which to run the other primitive's keys and signing.
+primitive itself. That last step is not formalized yet; it needs the reductions to sample the
+other primitive's keys, which VCV-io allows through a uniform-sampling oracle (`unifSpec`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -47,7 +47,7 @@ variable {M R N T I K SK Req Resp Pres : Type}
 
 /-- Both primitives' oracles. -/
 @[reducible] def JSpec (M R N T I SK Req Resp Pres : Type) :=
-  MacSpec I (Moderation.Msg R N T) T + Credential.ActSpec M SK Req Resp T N Pres
+  AuthSpec I (Moderation.Msg R N T) T + Credential.ActSpec M SK Req Resp T N Pres
 
 /-- The Moderators' and RPs' state: the moderation state and the credential state. -/
 abbrev JState (M R N T Req : Type) := Moderation.ModState R N T × Credential.CredState M Req T N
@@ -57,7 +57,7 @@ abbrev JM (M R N T I SK Req Resp Pres : Type) :=
   StateT (JState M R N T Req) (OracleComp (JSpec M R N T I SK Req Resp Pres))
 
 /-- Ask the moderation game's MAC oracles from the joint interface. -/
-def liftL : QueryImpl (MacSpec I (Moderation.Msg R N T) T)
+def liftL : QueryImpl (AuthSpec I (Moderation.Msg R N T) T)
     (OracleComp (JSpec M R N T I SK Req Resp Pres)) := fun t =>
   (JSpec M R N T I SK Req Resp Pres).query (Sum.inl t)
 
@@ -138,53 +138,53 @@ def jImpl : QueryImpl (Spec M R N T SK Req Resp Pres) (JM M R N T I SK Req Resp 
 end Handlers
 
 /-- Both primitives' real oracles, each on its own state. -/
-def jointImpl (msch : MacScheme I K (Moderation.Msg R N T) T) (ks : I → K)
+def jointImpl (msch : AuthScheme I K (Moderation.Msg R N T) T) (ks : I → K)
     (asch : Credential.ActScheme M SK Req Resp T N Pres) (sks : M → SK) :
-    QueryImpl (JSpec M R N T I SK Req Resp Pres) (StateT (MacState I (Moderation.Msg R N T) T × Credential.AState M Req N) ProbComp) :=
-  QueryImpl.onFst (τ := Credential.AState M Req N) (macImpl msch ks) +
-    QueryImpl.onSnd (σ := MacState I (Moderation.Msg R N T) T) (Credential.actImpl asch sks)
+    QueryImpl (JSpec M R N T I SK Req Resp Pres) (StateT (AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N) ProbComp) :=
+  QueryImpl.onFst (τ := Credential.AState M Req N) (authImpl msch ks) +
+    QueryImpl.onSnd (σ := AuthState I (Moderation.Msg R N T) T) (Credential.actImpl asch sks)
 
 /-- The composed game. -/
-def game (msch : MacScheme I K (Moderation.Msg R N T) T)
+def game (msch : AuthScheme I K (Moderation.Msg R N T) T)
     (asch : Credential.ActScheme M SK Req Resp T N Pres) (fx : Moderation.Fixes)
     (keyOf : R → I) (mk : I → M) (A : OracleComp (Spec M R N T SK Req Resp Pres) Unit) :
-    ProbComp ((Unit × JState M R N T Req) × MacState I (Moderation.Msg R N T) T × Credential.AState M Req N) := do
+    ProbComp ((Unit × JState M R N T Req) × AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N) := do
   let ks ← msch.keygen
   let sks ← asch.keygen
   (simulateQ (jointImpl msch ks asch sks)
     ((simulateQ (jImpl fx keyOf mk) A).run (Moderation.ModState.init R N T, ⟨[], []⟩))).run
-      (MacState.init, Credential.AState.init)
+      (AuthState.init, Credential.AState.init)
 
 /-! ## Running one primitive's oracles inside the joint experiment -/
 
 section Runs
 
-variable (msch : MacScheme I K (Moderation.Msg R N T) T) (ks : I → K)
+variable (msch : AuthScheme I K (Moderation.Msg R N T) T) (ks : I → K)
   (asch : Credential.ActScheme M SK Req Resp T N Pres) (sks : M → SK)
 
-theorem simulateQ_liftL {α : Type} (oa : OracleComp (MacSpec I (Moderation.Msg R N T) T) α) :
+theorem simulateQ_liftL {α : Type} (oa : OracleComp (AuthSpec I (Moderation.Msg R N T) T) α) :
     simulateQ (jointImpl msch ks asch sks) (simulateQ liftL oa) =
-      simulateQ (QueryImpl.onFst (τ := Credential.AState M Req N) (macImpl msch ks)) oa :=
+      simulateQ (QueryImpl.onFst (τ := Credential.AState M Req N) (authImpl msch ks)) oa :=
   QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => by
     simp only [liftL]; rw [simulateQ_spec_query]; rfl) oa
 
 theorem simulateQ_liftR {α : Type} (oa : OracleComp (Credential.ActSpec M SK Req Resp T N Pres) α) :
     simulateQ (jointImpl msch ks asch sks) (simulateQ (liftR (I := I) (R := R)) oa) =
-      simulateQ (QueryImpl.onSnd (σ := MacState I (Moderation.Msg R N T) T)
+      simulateQ (QueryImpl.onSnd (σ := AuthState I (Moderation.Msg R N T) T)
         (Credential.actImpl asch sks)) oa :=
   QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => by
     simp only [liftR]; rw [simulateQ_spec_query]; rfl) oa
 
-theorem mem_run_left {α : Type} (oa : OracleComp (MacSpec I (Moderation.Msg R N T) T) α)
-    (a : MacState I (Moderation.Msg R N T) T) (b : Credential.AState M Req N) (z) :
+theorem mem_run_left {α : Type} (oa : OracleComp (AuthSpec I (Moderation.Msg R N T) T) α)
+    (a : AuthState I (Moderation.Msg R N T) T) (b : Credential.AState M Req N) (z) :
     z ∈ support ((simulateQ (jointImpl msch ks asch sks)
       (simulateQ (liftL (SK := SK) (Req := Req) (Resp := Resp) (Pres := Pres)) oa)).run (a, b)) ↔
-      ∃ y ∈ support ((simulateQ (macImpl msch ks) oa).run a), z = (y.1, (y.2, b)) := by
+      ∃ y ∈ support ((simulateQ (authImpl msch ks) oa).run a), z = (y.1, (y.2, b)) := by
   rw [simulateQ_liftL, run_onFst]
   simp [eq_comm]
 
 theorem mem_run_right {α : Type} (oa : OracleComp (Credential.ActSpec M SK Req Resp T N Pres) α)
-    (a : MacState I (Moderation.Msg R N T) T) (b : Credential.AState M Req N) (z) :
+    (a : AuthState I (Moderation.Msg R N T) T) (b : Credential.AState M Req N) (z) :
     z ∈ support ((simulateQ (jointImpl msch ks asch sks)
       (simulateQ (liftR (I := I) (R := R)) oa)).run (a, b)) ↔
       ∃ y ∈ support ((simulateQ (Credential.actImpl asch sks) oa).run b), z = (y.1, (a, y.2)) := by
@@ -207,16 +207,16 @@ def Link (s : JState M R N T Req) : Prop :=
 
 /-- The composed invariant. -/
 structure JInv (s : JState M R N T Req)
-    (q : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N) : Prop where
+    (q : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N) : Prop where
   mod : Moderation.Inv fx keyOf mk s.1 q.1
   cred : Credential.Inv s.2 q.2
   link : Link keyOf mk s
 
-variable (msch : MacScheme I K (Moderation.Msg R N T) T) (ks : I → K)
+variable (msch : AuthScheme I K (Moderation.Msg R N T) T) (ks : I → K)
   (asch : Credential.ActScheme M SK Req Resp T N Pres) (sks : M → SK)
 
 theorem jinv_mod (t : Moderation.Query M R N T) (s : JState M R N T Req)
-    (q : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N)
+    (q : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N)
     (h : JInv fx keyOf mk s q) (z)
     (hz : z ∈ support ((simulateQ (jointImpl msch ks asch sks)
       ((modStep (SK := SK) (Resp := Resp) (Pres := Pres) fx keyOf mk t).run s)).run q)) :
@@ -237,7 +237,7 @@ theorem jinv_mod (t : Moderation.Query M R N T) (s : JState M R N T Req)
 
 theorem jinv_cred (t : Credential.Query M Req T N Pres)
     (ht : ∀ m ctx nf pres, t ≠ .present m ctx nf pres) (s : JState M R N T Req)
-    (q : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N)
+    (q : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N)
     (h : JInv fx keyOf mk s q) (z)
     (hz : z ∈ support ((simulateQ (jointImpl msch ks asch sks)
       ((credStep (I := I) (R := R) (SK := SK) (Resp := Resp) t).run s)).run q)) :
@@ -269,7 +269,7 @@ theorem jinv_cred (t : Credential.Query M Req T N Pres)
 
 theorem jinv_spend (r : R) (n : ℕ) (o : Option R) (sc : T) (nf : N) (pres : Pres) (d : Bool)
     (s : JState M R N T Req)
-    (q : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N)
+    (q : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N)
     (h : JInv fx keyOf mk s q) (z)
     (hz : z ∈ support ((simulateQ (jointImpl msch ks asch sks)
       ((spendStep (SK := SK) (Resp := Resp) fx keyOf mk r n o sc nf pres d).run s)).run q)) :
@@ -318,13 +318,13 @@ end Invariant
 
 section Theorems
 
-variable (msch : MacScheme I K (Moderation.Msg R N T) T)
+variable (msch : AuthScheme I K (Moderation.Msg R N T) T)
   (asch : Credential.ActScheme M SK Req Resp T N Pres) (fx : Moderation.Fixes) (keyOf : R → I)
   (mk : I → M) (A : OracleComp (Spec M R N T SK Req Resp Pres) Unit)
 
 theorem jinv_step (ks : I → K) (sks : M → SK) (t : Query M R N T Req Pres)
     (s : JState M R N T Req)
-    (q : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N)
+    (q : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N)
     (h : JInv fx keyOf mk s q) (z)
     (hz : z ∈ support ((simulateQ (jointImpl msch ks asch sks)
       ((jImpl fx keyOf mk t).run s)).run q)) :
@@ -341,8 +341,8 @@ theorem jinv_step (ks : I → K) (sks : M → SK) (t : Query M R N T Req Pres)
 
 theorem jinv_init :
     JInv fx keyOf mk ((Moderation.ModState.init R N T, ⟨[], []⟩) : JState M R N T Req)
-      ((MacState.init, Credential.AState.init) :
-        MacState I (Moderation.Msg R N T) T × Credential.AState M Req N) :=
+      ((AuthState.init, Credential.AState.init) :
+        AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N) :=
   ⟨Moderation.inv_init fx keyOf mk, Credential.inv_init, by
     simp [Link, Moderation.ModState.init]⟩
 
@@ -378,7 +378,7 @@ noncomputable def jHonestForged : ℝ≥0∞ :=
   Pr{let z ← game msch asch fx keyOf mk A}[z.2.2.honestForged = true]
 
 theorem le_flag (P : JState M R N T Req → Prop)
-    (flag : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N → Bool)
+    (flag : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N → Bool)
     (hP : ∀ s q, JInv fx keyOf mk s q → flag q = false → P s) :
     Pr{let z ← game msch asch fx keyOf mk A}[¬ P z.1.2] ≤
       Pr{let z ← game msch asch fx keyOf mk A}[flag z.2 = true] := by
@@ -404,14 +404,14 @@ def S6 (s : JState M R N T Req) : Prop :=
         Credential.Event.corruptModerator (mk (keyOf r)) ∈ s.2.log
 
 theorem S4_of_jinv {s : JState M R N T Req}
-    {q : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N} (h : JInv fx keyOf mk s q) (hq : q.2.oneMore = false) :
+    {q : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N} (h : JInv fx keyOf mk s q) (hq : q.2.oneMore = false) :
     S4 keyOf mk s := by
   intro m
   rw [h.link]
   exact Credential.S4_of_inv h.cred hq m
 
 theorem S6_of_jinv {s : JState M R N T Req}
-    {q : MacState I (Moderation.Msg R N T) T × Credential.AState M Req N} (h : JInv fx keyOf mk s q) (hq : q.2.honestForged = false) :
+    {q : AuthState I (Moderation.Msg R N T) T × Credential.AState M Req N} (h : JInv fx keyOf mk s q) (hq : q.2.honestForged = false) :
     S6 keyOf mk s := by
   intro r nf sc req hp hr
   have hm : (r, nf) ∈ Moderation.presNfs s.1.log := Moderation.mem_presNfs.mpr ⟨sc, hp⟩

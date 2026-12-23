@@ -11,6 +11,59 @@ Scope follows the current focus: the HTTP moderation draft is primary, and only 
 schemes (VOLE-IHAT, VOLE-ACT) are modeled. EC-IHAT/EC-ACT are left out, so the Tamarin
 `P_CROSS_ECIHAT` linkage (an EC-IHAT finding) has no Lean counterpart.
 
+## The three RP–Moderator values are abstract
+
+The moderation draft leaves the spend context, the receipt and the refund context to the
+deployment: its examples use HMAC under a key the RP shares with its Moderator, and it names
+signatures and an out-of-band lookup (a UUID) as alternatives. The moderation proofs are
+therefore stated against an abstract authenticator (`AuthScheme` in `Auth.lean`): a randomized
+`issue` and a `verify` that may both read the records of what was issued, which covers all three
+constructions. Its security is `ufAdv` (a value accepted that was never issued for that message
+and key) and `collAdv` (two messages got the same value).
+
+`ufAdv` splits into the three properties a deployment has to provide (`AuthAdv.lean`,
+`ufAdv_le_split`), and the `_split` theorems state the moderation bounds against them:
+
+- `freshAdv`, unforgeability within a role: a value accepted that was never issued at all;
+- `roleAdv`, role separation: a value issued as one of spend context, receipt and refund
+  context accepted as another;
+- `bindAdv`, binding: a value accepted for other contents of the same role, or under another key
+  (another RP or Moderator).
+
+`Deploy/` connects this to bytes. A deployment is a byte-level scheme run on an encoding of the
+typed messages (`AuthScheme.comap`). If the encoding is injective, the typed scheme is exactly as
+secure as the byte-level scheme against a translated adversary (`ufAdv_comap`, `collAdv_comap`),
+so the `_deployed` theorems bound every moderation property by the byte-level MAC's or signature
+scheme's own advantage. If the encoding sends two roles to the same bytes, role separation breaks
+with probability 1 (`roleAdv_comap_eq_one`). For the three constructions the draft names:
+
+| Deployment | Encoding / keys | Result (`Deploy/Instances.lean`) |
+|---|---|---|
+| Shared-key MAC | label, zero octet, 2-octet lengths (the proposed fix) | every forgery is a MAC forgery (`macTagged_ufAdv`) |
+| Shared-key MAC | the draft's untagged example | role separation broken with probability 1, whatever the MAC (`macDraft_roleAdv`) |
+| MAC, one key per role | the draft's untagged example | every forgery is a MAC forgery (`macPerRole_ufAdv`) |
+| Signatures | label, zero octet, 2-octet lengths | every forgery is a strong signature forgery (`sigTagged_ufAdv`) |
+| Signatures, one key per role | the draft's untagged example | every forgery is a strong signature forgery (`sigPerRole_ufAdv`) |
+| Malleable signatures | any | forgery advantage 1 (`sig_malleable_ufAdv`): the proofs need strong unforgeability |
+| Lookup, records per role | none needed | no forgery, ever (`lookup_ufAdv`); no collision if handles are never reused (`lookup_collAdv`) |
+| Lookup, one table of bytes | the draft's untagged example | role separation broken with probability 1 (`lookupBytes_roleAdv`) |
+
+The collision behind the broken rows (`Deploy/Encoding.lean`, `draftEnc_collision`): with
+2-octet lengths, the spend context input for spend 1, max_top_up `77·2^16`, Moderator URL
+`https://mod.example/c`, origin `https://rp.example` and a zero nonce is byte for byte a
+refund context input (refund amount 1, a 77-octet receipt). The tagged encoding is injective on
+well-formed values (`taggedEnc_injective`), and the untagged one is injective within each role
+(`draftEnc_injective_of_role_eq`), which is why a key per role also works. This shows the
+encoding admits the confusion; it is not an end-to-end attack on the protocol flow, since an
+attacker would still need an honest party to produce the colliding value.
+
+The privacy games are unchanged by any of this: in them the adversary already is every RP and
+Moderator, so it holds every key and table. The constructions do differ in what they reveal to a
+Moderator that doesn't collude with the RP: a lookup tells the Moderator about every spend
+challenge when it is made, answered or not, while a MAC or signature shows it a spend context
+only when a Client presents one. Signatures also make receipts and refund contexts checkable by
+anyone who sees them.
+
 ## Framework: VCV-io
 
 [VCV-io](https://github.com/Verified-zkEVM/VCV-io) (tag `v4.36.0`, Lean `v4.36.0`, Mathlib
@@ -70,9 +123,10 @@ Here each bound is the probability, in the joint game, of the event that breaks 
 raised only by an adversary query that breaks that primitive, the two key families are
 independent, and each primitive's oracles touch only its own state (`run_onFst`,
 `run_onSnd`). Turning each event into that primitive's advantage is then the standard step of
-running the other primitive inside the reduction. That step is not formalized, because
-VCV-io adversaries over `MacSpec` or `ActSpec` have no randomness oracle with which to sample
-the other primitive's keys.
+running the other primitive inside the reduction. That step is not formalized yet. VCV-io
+doesn't prevent it: giving the reductions a uniform-sampling oracle (`AuthSpec + unifSpec`,
+`ActSpec + unifSpec`) lets them sample the other primitive's keys, as crypto-notes note 000222
+does for its games.
 
 For the privacy theorems the bound is on the distinguishing advantage
 `|Pr[A says 1 | b = 0] − Pr[A says 1 | b = 1]|`, and for H1 on the probability that the
@@ -83,8 +137,8 @@ against the primitive's own game) raises that game's win flag. These are the ass
 
 | Assumption | Primitive | Game |
 |---|---|---|
-| `ufAdv` | HMAC (receipt, spend context, refund context) | strong UF-CMVA: a verification accepts a message and tag that the tag oracle never produced under that key (the same as UF-CMVA for HMAC, whose tags are deterministic) |
-| `collAdv` | HMAC | two tags on different (key, message) pairs collide |
+| `ufAdv` | the authenticator for the spend context, receipt and refund context | a verification accepts a message and value that the issuing oracle never produced under that key. For HMAC this is UF-CMVA, for signatures SUF-CMA (with a verification oracle in place of the public key). Splits into `freshAdv + roleAdv + bindAdv` |
+| `collAdv` | the authenticator | two values for different (key, message) pairs are equal |
 | `ihatOneMoreAdv` | VOLE-IHAT | a redemption context sees more than `presentation_limit` accepted nullifiers per endorsement issued |
 | `ihatMalleateAdv` | VOLE-IHAT | an accepted statement carries an honest Client's nullifier for a statement it didn't prove, or honest nullifiers repeat |
 | `actOneMoreAdv` | VOLE-ACT | more accepted presentations than credentials issued in the `ok` state |
@@ -93,12 +147,14 @@ against the primitive's own game) raises that game's win flag. These are the ass
 | `actSimAdv` | VOLE-ACT | distinguish real honest Clients from simulated ones: issuance requests simulated, a response checked by the public check of its proof, each presentation a fresh nullifier, a simulated proof and a simulated replacement request |
 
 The drafts give no security proof for VOLE-IHAT or VOLE-ACT (their security considerations are
-TODO), so those games are stated, not reduced further. For HMAC both advantages are negligible
-if HMAC is a PRF (a PRF is a MAC; a random function's tags collide with probability at most
+TODO), so those games are stated, not reduced further. For the HMAC deployment with an injective encoding both
+advantages equal those of HMAC on bytes (`ufAdv_comap`), which are negligible if HMAC is a PRF (a PRF is a MAC; a random function's tags collide with probability at most
 `q²/2|T|`); that step is standard and not formalized here.
 
-The attacks are proved for every MAC scheme and every key: the adversary is explicit and wins
-on every run.
+The attacks are proved for every deterministic MAC (`AuthScheme.ofMac`, the draft's example
+construction) and every key: the adversary is explicit and wins on every run. The replay attack
+relies on equal spend parameters giving equal spend contexts, which a randomized signature or a
+fresh lookup handle doesn't.
 
 The privacy proofs are hybrids: in the ideal world (simulated Clients) the challenge's answer
 doesn't depend on the hidden bit (`ideal_compose_indep`, proved per query), so the advantage is at
@@ -140,9 +196,11 @@ Where it is narrower than Tamarin:
 - One accept per RP session. `FIX_ONE_UPDATE` is a global "decided" list, as in the Tamarin
   `OneUpdate` restriction.
 - S10 is proved under `FIX_ZERO_DEFAULT` with either `FIX_ONE_UPDATE` or `FIX_SPEND_NONCE`.
-- The MAC messages are a sum type, so the domain separation between receipt, spend context and
-  refund context is assumed (an injective encoding), not checked against the drafts' bytes.
-  The spend context leaves out the constant Moderator URL and the top-up amount.
+- The moderation game's messages are a sum type. Its theorems hold for any authenticator; the
+  `_deployed` theorems and `Deploy/` tie them to bytes, where role separation is a property of
+  the encoding (proved for the tagged encoding, refuted for the draft's untagged example). The
+  moderation game's spend context leaves out the constant Moderator URL and the top-up amount;
+  `Deploy/Encoding.lean` has all the draft's fields.
 - S3 assumes `challenge_digest` is injective (idealized collision resistance of the hash).
 - The endorsement security game (S1 to S3b) models one Anchor; the privacy games and H1 let the
   adversary play any number of Anchors.
@@ -153,11 +211,15 @@ Where it is narrower than Tamarin:
 
 | File | What |
 |---|---|
-| `MoleGames/Mac.lean`, `MacAdv.lean` | The MAC oracle game and its two advantages. |
+| `MoleGames/Auth.lean`, `AuthAdv.lean` | The abstract authenticator, its oracle game, its advantages and their split into the three properties. |
+| `MoleGames/Deploy/Comap.lean` | A byte-level scheme on encoded messages; injective encodings preserve security, role-confusing ones break it. |
+| `MoleGames/Deploy/Encoding.lean` | The draft's and the proposed byte encodings; injectivity and the cross-role collision. |
+| `MoleGames/Deploy/Instances.lean` | MAC, signature and lookup deployments. |
+| `MoleGames/Deploy/Moderation.lean` | The moderation theorems for a deployment with an injective encoding. |
 | `MoleGames/Moderation/Defs.lean` | Moderators, RPs and Clients with the four `FIX_*` flags and RP key compromise; the game; S5 to S10b as predicates on the event log. |
 | `MoleGames/Moderation/{Invariant,Step,Props}.lean` | The invariant, its preservation by every query, and each property from it. |
 | `MoleGames/Moderation/Attacks.lean` | The three attack adversaries. |
-| `MoleGames/Moderation/Theorems.lean` | The probability bounds. |
+| `MoleGames/Moderation/Theorems.lean` | The probability bounds, also against the three authenticator properties. |
 | `MoleGames/Endorsement/*` | Anchor, Clients and Moderator redemption over VOLE-IHAT oracles; S1 to S3b. |
 | `MoleGames/Credential/*` | Credential issuance and presentation over VOLE-ACT oracles, several Moderators with credential-key compromise; S4 and S6. |
 | `MoleGames/Privacy/Endorsement.lean` | VOLE-IHAT simulation assumption, the unlinkability game (P_GRANT, P_CROSS, P_MULTI) and H1. |
