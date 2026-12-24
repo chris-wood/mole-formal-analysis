@@ -53,6 +53,9 @@ adversary's own credentials, bearer credentials it has learned, and, if the RP t
 with no authentication, the requester "nobody": anyone can send those. An attacker that strips a
 credential from a request is one that posts as "nobody".
 
+"Nobody" is a requester like any other here: the RP commits to it, so every spend context has a
+commitment. `Moderator.lean` shows what goes wrong if an RP leaves it out.
+
 The spend context and receipt use an abstract authenticator `msch`, so the results hold for the
 MAC, signature and lookup deployments alike.
 
@@ -84,6 +87,9 @@ to the hash.
 * **That any real mechanism meets its assumption.** Forgery of the evidence is a named
   advantage. For a connection (a client certificate, an exporter value) it stands for the
   security of TLS, which is not modeled.
+
+The Moderator is honest in this game. `Moderator.lean` gives the adversary the Moderator's key.
+`Encoding.lean` covers the bytes behind `H` and `WMsg.spend`.
 -/
 
 open OracleComp OracleSpec ENNReal

@@ -191,8 +191,9 @@ The game follows the moderator draft's flow:
 
 1. At the challenge, the RP picks a fresh nonce `n` and a secret salt `r` (fresh, or
    `PRF(site key, n)` for a stateless RP), computes `c = H(label, r, id)` for the identifier `id` of
-   the requester, and puts `n` and `c` in the spend context. Or it keeps the requester next to
-   `n`, and puts nothing in the spend context.
+   the requester, and puts `n` and `c` in the spend context. A request without authentication has
+   an identifier too, one for all of them, so it also gets a commitment. Or the RP keeps the
+   requester next to `n`, and puts nothing in the spend context.
 2. The Moderator checks the spend context (`n` and `c` are opaque to it) and returns a receipt
    over it.
 3. The receipt is posted to the response URL. The RP works out the requester from the
@@ -213,6 +214,21 @@ of a request its evidence covers. The results hold for every choice of both:
 | `resign_game` | the attacker redeems a requester's receipt as another requester | `= 1` | the commitment doesn't tell the two apart, and the RP doesn't keep the requester; deterministic MAC |
 | `Hiding.hiding_fresh` | the Moderator's view of `c` hides the requester, and two spends don't link through it | `= hideAdv` | fresh secret salts |
 | `Hiding.hiding_prf` | the same for a stateless RP | `prfAdv + hideAdv + prfAdv` | `r = PRF(k, n)` with distinct nonces |
+| `Moderator.moderator_binding` | a receipt stays with its requester, against a Moderator that holds the spend context and receipt key and works with every requester | `ufAdv (commitMac H saltGen) (inner A)` | every spend context has a commitment |
+| `Moderator.strip_game` | that Moderator strips the commitment, and anybody redeems the receipt | `= 1` | no commitment for requests without authentication |
+| `Moderator.omission_leaks` | the Moderator learns whether a request was authenticated | `= 1` | the same |
+
+`Encoding.lean` covers the bytes of the draft's example, which the game leaves out:
+
+| Lean theorem (`Requester.Encoding.`) | What |
+|---|---|
+| `commitInput_inj` | the commitment input determines the salt and the identifier, if salts have one length |
+| `commitInput_collision` | two identifiers with the same input, if the length of the salt may vary; the length in front of the identifier doesn't prevent it |
+| `boundInput_inj`, `boundInput_ne_taggedEnc` | the MAC input determines the parameters, the nonce and the commitment, and is never the input of a spend context without a commitment, a receipt or a refund context, if nonces are 32 octets |
+| `boundInput_collision` | two pairs of nonce and commitment with the same MAC input, if the length of the nonce may vary |
+| `boundContext_inj` | the spend context determines its parts, if the nonce and the commitment have fixed lengths |
+| `senderId_inj`, `senderId_ne_noSender` | a zero octet between method and value keeps identifiers of two methods, and of no method, apart |
+| `unseparated_collision` | without it, they can coincide |
 
 `Instances.lean` works out what each mechanism gives:
 
@@ -250,6 +266,9 @@ Assumptions:
   single-instance hiding by a hybrid, and holds in the random-oracle model for salts of `κ` bits
   up to about `q·Q / 2^κ`; neither step is mechanized).
 - `prfAdv F`: the salt PRF, queried at distinct nonces.
+- `ufAdv (commitMac H saltGen)`: `H` is a MAC with the salt as its key, for one MAC query per key.
+  This is only for the Moderator that doesn't follow the protocol. Random salts of 32 octets that
+  the Moderator can't compute are what it rests on.
 
 What the analysis found:
 
@@ -266,6 +285,13 @@ What the analysis found:
 - An RP that keeps the requester next to the nonce gets the first property with certainty and
   shows the Moderator nothing. The commitment is for an RP that doesn't want to keep it, or that
   wants to prove to a third party, by revealing `r`, for which requester a payment was made.
+- An RP that keeps the requester is also safe from the Moderator (`binding_keep` holds for every
+  authenticator, a forgeable one included). With commitments this takes a commitment in every
+  spend context, including those for requests without authentication, and an RP that never accepts
+  a spend context without one. Otherwise the Moderator sees which requests were authenticated, and
+  can strip the commitment from a spend context.
+- The salt, the nonce and the commitment need fixed lengths, or a length in front. The first version
+  of the draft text didn't say so.
 - For a stateless RP, nonces must not repeat: a repeated nonce repeats `r`, so the commitment for
   the same requester repeats and two spends link. With random nonces, add the birthday bound.
 
@@ -357,6 +383,8 @@ Where it is narrower than Tamarin:
 | `MoleGames/Requester/Attack.lean` | The body-swap attack when evidence doesn't cover the body, and the re-sign attack when the RP can't tell two requesters apart. |
 | `MoleGames/Requester/Instances.lean` | Identifiers, message signatures, authenticated connections, header-only evidence and bearer credentials. |
 | `MoleGames/Requester/Hiding.lean` | The commitment hides the requester from the Moderator, with fresh or PRF-derived salts. |
+| `MoleGames/Requester/Encoding.lean` | The bytes of the identifier, the commitment and the spend context: what determines what, and the collisions without fixed lengths. |
+| `MoleGames/Requester/Moderator.lean` | A Moderator that doesn't follow the protocol, and what happens if requests without authentication get no commitment. |
 | `scripts/CheckAxioms.lean` | Prints the axioms each main theorem uses. |
 
 ## Building

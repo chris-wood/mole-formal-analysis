@@ -15,6 +15,10 @@ nonce and the commitment to `t_b` and must guess `b`. Linking two spends is a sp
 deployment the Moderator holds the key and computes it from `(n, c)` itself, and in the other
 deployments it is computed from `(n, c)` alone with the RP's own key, which a reduction samples.
 
+The type of identifiers is arbitrary. If one of them stands for requests without authentication,
+the results also say that the Moderator can't tell those from the others. This needs a commitment
+in their spend contexts too (`Moderator.omission_leaks`).
+
 ## Assumptions
 
 * `hideAdv`: multi-instance hiding of the salted hash. No adversary tells the oracle

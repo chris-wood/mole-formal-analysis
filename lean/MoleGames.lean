@@ -11,3 +11,5 @@ import MoleGames.Requester.Binding
 import MoleGames.Requester.Attack
 import MoleGames.Requester.Instances
 import MoleGames.Requester.Hiding
+import MoleGames.Requester.Encoding
+import MoleGames.Requester.Moderator

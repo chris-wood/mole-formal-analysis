@@ -101,6 +101,14 @@ TLS exporter values, cookies, bearer tokens. They check:
 - **Hiding:** the commitment tells the Moderator nothing about the sender, and
   two spends don't link through it, with fresh salts or salts from a PRF over
   distinct nonces.
+- **Requests without authentication:** they need a commitment too. If an RP
+  leaves it out, the Moderator sees which requests were authenticated, and can
+  strip the commitment from a spend context, so that anybody can redeem the
+  receipt. If every spend context has one, the receipt stays with its sender
+  even if the Moderator doesn't follow the protocol. An RP that keeps the sender
+  next to the nonce has neither problem.
+- **Bytes:** the encodings are unambiguous if the nonce, the salt and the
+  commitment have fixed lengths, and collide if they may vary.
 
 Not covered: that the payer is one of the operator's own users. An operator
 can have any credential holder pay its challenges, so this binds operator

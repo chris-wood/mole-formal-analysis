@@ -86,3 +86,15 @@ open MoleGames
 #print axioms Requester.bearer_swap
 #print axioms Requester.Hiding.hiding_fresh
 #print axioms Requester.Hiding.hiding_prf
+#print axioms Requester.Encoding.senderId_inj
+#print axioms Requester.Encoding.senderId_ne_noSender
+#print axioms Requester.Encoding.unseparated_collision
+#print axioms Requester.Encoding.commitInput_inj
+#print axioms Requester.Encoding.commitInput_collision
+#print axioms Requester.Encoding.boundInput_inj
+#print axioms Requester.Encoding.boundInput_ne_taggedEnc
+#print axioms Requester.Encoding.boundInput_collision
+#print axioms Requester.Encoding.boundContext_inj
+#print axioms Requester.Moderator.moderator_binding
+#print axioms Requester.Moderator.strip_game
+#print axioms Requester.Moderator.omission_leaks
