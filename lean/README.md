@@ -179,80 +179,138 @@ most two simulation advantages. In P_CRED the two ideal worlds differ only in th
 two waiting Clients, and swapping that order maps one onto the other query by query
 (`idealExp_swap`). H1 is the same: in the ideal world no key guess is right.
 
-## Binding Web Bot Auth to MOLE (`WebBotAuth/`)
+## Binding a payment to the requester (`Requester/`)
 
-An agent operator signs its requests with Web Bot Auth under key `K` (key id `t`). When it pays
-with MOLE, the RP ties the payment to that key, following the moderator draft's flow:
+An RP may recognize who sends a request by something other than MOLE: a Web Bot Auth or other
+message signature, a DPoP key, a client certificate, a TLS exporter value, a cookie, a bearer
+token. If it credits a MOLE payment to that requester, it has to tie the two together. If a MOLE
+proof itself covers the request that carries it, and nothing else identifies the requester, there
+is one proof and nothing to tie.
+
+The game follows the moderator draft's flow:
 
 1. At the challenge, the RP picks a fresh nonce `n` and a secret salt `r` (fresh, or
-   `PRF(site key, n)` for a stateless RP), computes `c = H(label, t, r)`, and puts `n` and `c` in
-   the spend context.
+   `PRF(site key, n)` for a stateless RP), computes `c = H(label, r, id)` for the identifier `id` of
+   the requester, and puts `n` and `c` in the spend context. A request without authentication has
+   an identifier too, one for all of them, so it also gets a commitment. Or the RP keeps the
+   requester next to `n`, and puts nothing in the spend context.
 2. The Moderator checks the spend context (`n` and `c` are opaque to it) and returns a receipt
-   over it, so the receipt commits to `t`.
-3. The agent posts the receipt to the response URL with a Web Bot Auth signature under `K` that
-   covers a digest of the body. The RP recomputes `c` from the signer's key id and `r`, checks the
-   spend context and receipt, marks `n` used, and opens a session for that key id.
+   over it.
+3. The receipt is posted to the response URL. The RP works out the requester from the
+   authentication of that request, recomputes `c` (or compares with the one it kept), checks the
+   spend context, the receipt and the evidence, marks `n` used, and opens a session for that
+   requester.
 
-Binding goes both ways, and the two directions rest on different assumptions:
+The requester mechanism is an abstract authenticator plus a function `cover` that says what part
+of a request its evidence covers. The results hold for every choice of both:
 
-| Lean theorem | Goal | Bound | Hypotheses |
+| Lean theorem (`Requester.`) | Goal | Bound | Hypotheses |
 |---|---|---|---|
-| `WebBotAuth.binding_std` | **Receipt to key** (`Bound`): every receipt POST the RP accepts is under the key id its challenge committed to, so a payment can't be stripped of its signature and re-signed under another key | `ufAdvR msch (authRed …) + hashBindAdv H (hashRed …)` | none: any salts, any signature scheme, body digest or not |
-| `WebBotAuth.vouched_std` | **Signature to receipt** (`Vouched`): every receipt POST accepted under an honest operator's key id carries a body that operator signed | `ufAdvR ssch (sigRed …) + digestAdv dg (digRed …)` | the signature covers the body digest (`cov = true`) |
-| `WebBotAuth.swap_game` | the body-swap attack: the attacker keeps an operator's signature and swaps in its own receipt | `= 1` | no body digest (`cov = false`); deterministic MAC and signatures |
-| `WebBotAuth.onceEach_game` | each nonce opens at most one session | `0` | — |
-| `WebBotAuth.Hiding.hiding_fresh` | the Moderator's view of `c` hides the key id, and two spends don't link through it | `= hideAdv` | fresh secret salts |
-| `WebBotAuth.Hiding.hiding_prf` | the same for a stateless RP | `prfAdv + hideAdv + prfAdv` | `r = PRF(k, n)` with distinct nonces |
+| `binding_std` | **A receipt stays with its requester** (`Bound`): every receipt POST the RP accepts is for the requester its challenge was issued to | `ufAdvR msch (authRed …) + hashBindAdv H (hashRed …)` | none: any salts, any mechanism, any coverage |
+| `binding_keep` | the same, for an RP that keeps the requester | `0` | `keep = true`; any `H`, a constant one included |
+| `vouched_std` | **The requester vouches for the receipt** (`Vouched`): every receipt POST accepted for an honest requester is one it authenticated, body included | `ufAdvR mech (mechRed …) + coverAdv cover (coverRed …)` | none |
+| `onceEach_game` | each nonce opens at most one session | `0` | none |
+| `swap_game` | the attacker keeps a requester's evidence and swaps in its own receipt | `= 1` | the evidence is the same for every body; deterministic MAC and mechanism |
+| `resign_game` | the attacker redeems a requester's receipt as another requester | `= 1` | the commitment doesn't tell the two apart, and the RP doesn't keep the requester; deterministic MAC |
+| `Hiding.hiding_fresh` | the Moderator's view of `c` hides the requester, and two spends don't link through it | `= hideAdv` | fresh secret salts |
+| `Hiding.hiding_prf` | the same for a stateless RP | `prfAdv + hideAdv + prfAdv` | `r = PRF(k, n)` with distinct nonces |
+| `Moderator.moderator_binding` | a receipt stays with its requester, against a Moderator that holds the spend context and receipt key and works with every requester | `ufAdv (commitMac H saltGen) (inner A)` | every spend context has a commitment |
+| `Moderator.strip_game` | that Moderator strips the commitment, and anybody redeems the receipt | `= 1` | no commitment for requests without authentication |
+| `Moderator.omission_leaks` | the Moderator learns whether a request was authenticated | `= 1` | the same |
 
-The adversary in the binding game holds any keys except the honest operators', sees every
-challenge, receipt and signed request, can make the RP issue a challenge committed to any key id
-(including an honest operator's, as with a replayed signed request), can pay for any spend
-context (it may hold credentials, and any credential holder can be asked to pay), and can have an
-honest operator sign receipt POSTs of its choosing.
+`Encoding.lean` covers the bytes of the draft's example, which the game leaves out:
+
+| Lean theorem (`Requester.Encoding.`) | What |
+|---|---|
+| `commitInput_inj` | the commitment input determines the salt and the identifier, if salts have one length |
+| `commitInput_collision` | two identifiers with the same input, if the length of the salt may vary; the length in front of the identifier doesn't prevent it |
+| `boundInput_inj`, `boundInput_ne_taggedEnc` | the MAC input determines the parameters, the nonce and the commitment, and is never the input of a spend context without a commitment, a receipt or a refund context, if nonces are 32 octets |
+| `boundInput_collision` | two pairs of nonce and commitment with the same MAC input, if the length of the nonce may vary |
+| `boundContext_inj` | the spend context determines its parts, if the nonce and the commitment have fixed lengths |
+| `senderId_inj`, `senderId_ne_noSender` | a zero octet between method and value keeps identifiers of two methods, and of no method, apart |
+| `unseparated_collision` | without it, they can coincide |
+
+`Instances.lean` works out what each mechanism gives:
+
+| Mechanism | A receipt stays with its requester | The requester vouches for the receipt |
+|---|---|---|
+| Message signature over the body digest (RFC 9421 with `content-digest`; Web Bot Auth if the agent adds it) | yes | yes: `vouched_signature` |
+| Client certificate, on the connection that carries the POST | yes | yes: `vouched_connection` |
+| TLS exporter value | yes, and only on the connection that got the challenge | yes: `vouched_connection` |
+| Message signature without the body digest, DPoP proof | yes | no: `headers_only_swap` |
+| Cookie, bearer token | yes, but "the requester" is anyone who has learned it | no: `bearer_swap` |
+
+The rows are claims about the mechanisms' shape. That TLS or a given signature scheme is hard to
+forge is assumed, as a named advantage.
+
+The adversary in the game can authenticate as any requester but the honest ones, sees every
+challenge, receipt and authenticated request, can make the RP issue a challenge for any requester
+(an honest one included, as with a replayed request), can pay for any spend context, and can have
+an honest requester authenticate receipt POSTs of its choosing. A request with no authentication
+is one more requester that the adversary can be, so stripping the authentication is covered too.
+So is a mix of mechanisms at one RP: bearer credentials that have leaked count as the adversary's.
 
 Assumptions:
 
 - `ufAdvR msch`: the spend context and receipt authenticator (`Auth.lean`, so HMAC, signatures or
   lookup, through `Deploy/` as for the moderation theorems).
-- `hashBindAdv H`: nobody finds a salt `r` and key ids `t ≠ t'` with `H r t = H r t'`. The
-  attacker in the protocol doesn't even see `r`, so this is stronger than needed.
-- `ufAdvR ssch`: strong unforgeability of the Web Bot Auth signature scheme (Ed25519 has it).
-- `digestAdv dg`: collision resistance of the body digest (`content-digest`).
+- `hashBindAdv H`: nobody finds a salt `r` and requesters `k ≠ k'` with `H r k = H r k'`. The
+  attacker in the protocol doesn't even see `r`, so this is stronger than needed. With a
+  commitment to an identifier, it follows from the hash if different requesters have different
+  identifiers (`hashBindAdv_ident`).
+- `ufAdvR mech`: strong unforgeability of the requester's evidence. Ed25519 signatures have it.
+  For a connection it stands for the security of TLS with that client.
+- `coverAdv cover`: two different requests are covered by the same value. For a message signature
+  it is a collision of the body digest (`coverAdv_signature`); for a connection it is `0`.
 - `hideAdv H`: multi-instance hiding of the salted hash (see `Hiding.lean`; it follows from
   single-instance hiding by a hybrid, and holds in the random-oracle model for salts of `κ` bits
   up to about `q·Q / 2^κ`; neither step is mechanized).
 - `prfAdv F`: the salt PRF, queried at distinct nonces.
+- `ufAdv (commitMac H saltGen)`: `H` is a MAC with the salt as its key, for one MAC query per key.
+  This is only for the Moderator that doesn't follow the protocol. Random salts of 32 octets that
+  the Moderator can't compute are what it rests on.
 
 What the analysis found:
 
-- Receipt-to-key binding needs neither the signature check nor the body digest. It comes from the
-  commitment and the authenticator: an attacker who re-signs under its own key makes the RP
-  recompute a different `c`, and the spend context then fails. So the RP must recompute `c` from
-  the signer's key id, never take it from the body.
-- The body digest is what makes the operator's signature vouch for the receipt. Without it,
-  anyone who sees one signed receipt POST can attach a different receipt committed to the same
-  key (`swap_game`), so the RP's record of what the operator presented can be filled with
-  payments the operator never made. Binding in the first sense still holds in that attack.
-- A stateful RP that stores `t` for each nonce gets receipt-to-key binding without any
-  commitment. The commitment is what lets the RP stay stateless (with `r = PRF(k, n)`) and lets
-  it prove to a third party, by revealing `r`, which key a payment was bound to.
+- That a receipt stays with its requester needs nothing from the mechanism. It comes from the
+  commitment and the authenticator, or from the RP's own record. So the RP must take the requester
+  from the request's authentication, never from the body.
+- Identifiers must tell requesters apart, across mechanisms too. If an attacker can get a
+  credential with the same identifier, it redeems the payment with certainty
+  (`same_ident_resign`). An RP that doesn't bind is the extreme case (`unbound_resign`).
+- Coverage of the body is what makes the requester's evidence vouch for the receipt. Without it,
+  anyone who sees one authenticated receipt POST can attach a different receipt issued for the same
+  requester, so the RP's record of what the requester presented can be filled with payments it
+  never made. The receipt still stays with its requester in that attack.
+- An RP that keeps the requester next to the nonce gets the first property with certainty and
+  shows the Moderator nothing. The commitment is for an RP that doesn't want to keep it, or that
+  wants to prove to a third party, by revealing `r`, for which requester a payment was made.
+- An RP that keeps the requester is also safe from the Moderator (`binding_keep` holds for every
+  authenticator, a forgeable one included). With commitments this takes a commitment in every
+  spend context, including those for requests without authentication, and an RP that never accepts
+  a spend context without one. Otherwise the Moderator sees which requests were authenticated, and
+  can strip the commitment from a spend context.
+- The salt, the nonce and the commitment need fixed lengths, or a length in front. The first version
+  of the draft text didn't say so.
 - For a stateless RP, nonces must not repeat: a repeated nonce repeats `r`, so the commitment for
-  the same key repeats and two spends link. With random nonces, add the birthday bound.
+  the same requester repeats and two spends link. With random nonces, add the birthday bound.
 
 What it does not prove:
 
-- **That the payer is one of the operator's own users.** An operator can forward a challenge to
+- **That the payer is the requester, or one of its users.** An operator can forward a challenge to
   any credential holder and have them pay. This binds *operator accountability* (the payment is
-  usable only under the operator's key), not *user membership*. The game models this directly:
-  the adversary can pay for any spend context.
-- **Operators sign with one shared key.** With a key per user, the signature itself would let the
-  RP track users, whatever the commitment hides from the Moderator.
-- **Later requests in the session.** The RP sets a session cookie tied to `t` and later requests
-  need the cookie and `K`'s signature; the game stops at opening the session, and the step after
-  is the signature scheme's unforgeability.
-- **Replay of the signed POST itself.** An on-path attacker who replays the operator's own signed
-  POST first gets the cookie, but the cookie is tied to `t`, so it is useless without `K`. Whether
-  Web Bot Auth's nonce stops the replay is not modeled.
+  usable only under the operator's credential), not *user membership*. The game models this
+  directly: the adversary can pay for any spend context.
+- **Who is behind a credential.** Requesters that share one are one requester. With a key per
+  user, a signature lets the RP track users, whatever the commitment hides from the Moderator.
+- **That the Moderator learns nothing in other ways.** Hiding is about the commitment alone. A
+  client that signs its requests to the Moderator tells it who it is.
+- **Later requests in the session.** The game stops at opening the session. That later requests
+  come from the same requester is again up to the mechanism.
+- **Replay of the authenticated POST itself.** An on-path attacker who replays the requester's own
+  POST first gets the session, but the session is for that requester, so without its credential it
+  is of use only if the RP stops asking for it. Whether a mechanism's own replay check stops this
+  is not modeled.
 
 ## Modeling choices
 
@@ -320,10 +378,13 @@ Where it is narrower than Tamarin:
 | `MoleGames/Hybrid.lean` | Coin oracles for reductions, and running one game's oracles locally inside a reduction. |
 | `MoleGames/ComposedReduction.lean` | The reductions from the composed game to each primitive; the composed goals against standard assumptions. |
 | `MoleGames/Lens.lean`, `Moderation/Frame.lean` | Helpers for the composed game: running one game's handler on its half of a joint state, and how each moderation query changes the accepted presentations. |
-| `MoleGames/WebBotAuth/Defs.lean` | The Web Bot Auth and MOLE binding game: challenge with a salted commitment to the key id, Moderator, operator signing, receipt POST; `Bound`, `Vouched`, `OnceEach`. |
-| `MoleGames/WebBotAuth/Binding.lean` | Its invariant, the reductions to the authenticator, the signature scheme, the hash and the body digest, and the two binding theorems. |
-| `MoleGames/WebBotAuth/Attack.lean` | The body-swap attack when the signature leaves out the body digest. |
-| `MoleGames/WebBotAuth/Hiding.lean` | The commitment hides the key id from the Moderator, with fresh or PRF-derived salts. |
+| `MoleGames/Requester/Defs.lean` | The game that binds a payment to the requester, for any requester mechanism: challenge with a salted commitment, Moderator, authenticated receipt POST; `Bound`, `Vouched`, `OnceEach`. |
+| `MoleGames/Requester/Binding.lean` | Its invariant, the reductions to the authenticator, the mechanism, the hash and the coverage, and the binding theorems. |
+| `MoleGames/Requester/Attack.lean` | The body-swap attack when evidence doesn't cover the body, and the re-sign attack when the RP can't tell two requesters apart. |
+| `MoleGames/Requester/Instances.lean` | Identifiers, message signatures, authenticated connections, header-only evidence and bearer credentials. |
+| `MoleGames/Requester/Hiding.lean` | The commitment hides the requester from the Moderator, with fresh or PRF-derived salts. |
+| `MoleGames/Requester/Encoding.lean` | The bytes of the identifier, the commitment and the spend context: what determines what, and the collisions without fixed lengths. |
+| `MoleGames/Requester/Moderator.lean` | A Moderator that doesn't follow the protocol, and what happens if requests without authentication get no commitment. |
 | `scripts/CheckAxioms.lean` | Prints the axioms each main theorem uses. |
 
 ## Building

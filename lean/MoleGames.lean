@@ -7,6 +7,9 @@ import MoleGames.Composed
 import MoleGames.Deploy.Instances
 import MoleGames.Deploy.Moderation
 import MoleGames.ComposedReduction
-import MoleGames.WebBotAuth.Binding
-import MoleGames.WebBotAuth.Attack
-import MoleGames.WebBotAuth.Hiding
+import MoleGames.Requester.Binding
+import MoleGames.Requester.Attack
+import MoleGames.Requester.Instances
+import MoleGames.Requester.Hiding
+import MoleGames.Requester.Encoding
+import MoleGames.Requester.Moderator

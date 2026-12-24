@@ -75,30 +75,46 @@ the parties that key covers; both models state that escape explicitly.
   goal needs a rule against selective failure (see `docs/findings.md`,
   finding 5).
 
-### Binding Web Bot Auth to MOLE
+### Binding a payment to who sends the request
 
-When an agent operator pays with MOLE, the RP ties the payment to the
-operator's Web Bot Auth key: the spend context carries a salted commitment to
-the key id, the receipt covers the spend context, and the receipt is posted
-with a signature under that key that covers the body. The Lean proofs
-(`lean/MoleGames/WebBotAuth/`, see `lean/README.md`) check:
+Sometimes a request carries two proofs: a MOLE spend, and a separate proof of
+who sends it, such as a platform's Web Bot Auth signature. When the RP treats
+them as coming from one party, it has to tie the payment to that sender. It
+either keeps the sender it challenged next to the nonce, or puts a salted
+commitment to the sender in the spend context, which the receipt covers. When a
+MOLE proof itself covers the request and there is no other proof, there is
+nothing to bind.
 
-- **Receipt to key:** a payment is redeemed only under the key its challenge
-  committed to, so an attacker can't strip the operator's signature and
-  re-sign with its own key. This needs the commitment and the spend context's
-  authenticator, not the signature or the body digest.
-- **Signature to receipt:** a receipt POST accepted under an operator's key
-  carries a body that operator signed. This needs the body digest in the
-  signature; without it an attacker keeps the signature and swaps in its own
-  receipt, with certainty.
-- **Hiding:** the commitment tells the Moderator nothing about the key, and
+The Lean proofs (`lean/MoleGames/Requester/`, see `lean/README.md`) hold for any
+way of recognizing the sender: message signatures, DPoP, client certificates,
+TLS exporter values, cookies, bearer tokens. They check:
+
+- **A receipt stays with its sender:** a payment is redeemed only for the sender
+  its challenge was issued to, so an attacker can't strip the operator's
+  signature and re-sign with its own key, or send the receipt with no signature.
+  This assumes nothing about how senders are recognized.
+- **The sender vouches for the receipt:** a receipt POST accepted for a sender
+  carries a body that sender authenticated. This needs evidence that is hard to
+  forge and that covers the body: a message signature over the body digest, or
+  an authenticated connection. It fails with certainty for a signature that
+  leaves the body out, for DPoP, and for cookies and bearer tokens.
+- **Hiding:** the commitment tells the Moderator nothing about the sender, and
   two spends don't link through it, with fresh salts or salts from a PRF over
   distinct nonces.
+- **Requests without authentication:** they need a commitment too. If an RP
+  leaves it out, the Moderator sees which requests were authenticated, and can
+  strip the commitment from a spend context, so that anybody can redeem the
+  receipt. If every spend context has one, the receipt stays with its sender
+  even if the Moderator doesn't follow the protocol. An RP that keeps the sender
+  next to the nonce has neither problem.
+- **Bytes:** the encodings are unambiguous if the nonce, the salt and the
+  commitment have fixed lengths, and collide if they may vary.
 
 Not covered: that the payer is one of the operator's own users. An operator
 can have any credential holder pay its challenges, so this binds operator
-accountability, not user membership. It also assumes operators sign with a
-shared key; a key per user would let the RP track users by the signature.
+accountability, not user membership. With a bearer credential, "the sender" is
+anyone who has learned it. A key per user would let the RP track users by the
+signature, whatever the Moderator learns.
 
 `docs/findings.md` lists which goals hold on the drafts as written, the
 attacks found, and the proposed fixes.
