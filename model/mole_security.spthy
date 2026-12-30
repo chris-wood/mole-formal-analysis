@@ -234,15 +234,17 @@ rule Shortcut_Credential:
 //                     client-initiated finalize) carry a zero refund (blocked)
 //   FIX_ONE_UPDATE    one RP refund decision and one Moderator update per receipt
 //   FIXES             all four
-#ifdef FIXES
+// Since drafts 006b9ee (2026-12) the Moderator draft's spend_context covers a
+// fresh nonce and the RP origin, the RP answers each challenge once, and the
+// Mole-Spend-Receipt header is not a new presentation. So FIX_SPEND_NONCE and
+// FIX_ORIGIN are part of the default model and those two flags are no-ops.
 #define FIX_SPEND_NONCE
 #define FIX_ORIGIN
+#ifdef FIXES
 #define FIX_ZERO_DEFAULT
 #define FIX_ONE_UPDATE
 #endif
-#ifdef FIX_SPEND_NONCE | FIX_ORIGIN | FIX_ZERO_DEFAULT | FIX_ONE_UPDATE
 #define ANY_FIX
-#endif
 
 // Tamarin's preprocessor does not nest #ifdef inside a skipped block, so every
 // condition below is top level.
@@ -285,15 +287,6 @@ rule RP_SpendChallenge:
   [ Fr(~sess), Fr(~n), !RPKey(R, M, k) ]
   --[ RPChallenge(R, ~sess, M, sc) ]->
   [ RPSession(R, ~sess, M, ~n, o, sc), Out(<R, M, '2', '1', ~n, o, sc>) ]
-#endif
-
-#ifdef ANY_FIX & not FIX_SPEND_NONCE
-rule RP_SpendChallenge:
-  let o  = origin(R)
-      sc = rmac(<'spend', M, '2', '1', 'nonce0', o>, k) in
-  [ Fr(~sess), !RPKey(R, M, k) ]
-  --[ RPChallenge(R, ~sess, M, sc) ]->
-  [ RPSession(R, ~sess, M, 'nonce0', o, sc), Out(<R, M, '2', '1', 'nonce0', o, sc>) ]
 #endif
 
 #ifdef ANY_FIX
@@ -427,7 +420,9 @@ rule Adv_Unblind:
 #endif
 
 #ifdef not ANY_FIX
-/* ---- Moderation as drafted (default; byte-for-byte the original model) ---- */
+/* ---- RETIRED: moderation as drafted at 7440ecb (no nonce, no origin).
+   ANY_FIX is now always defined, so this block is never compiled. Kept for
+   reference to the old draft; delete when no longer useful. ---- */
 
 
 // spend_context per the draft's example: HMAC(k, spend || max_top_up ||

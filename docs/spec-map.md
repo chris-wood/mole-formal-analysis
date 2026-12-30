@@ -32,7 +32,7 @@ Security model: `model/mole_security.spthy`. Privacy model: `model/mole_privacy.
 | Section | Model | Lemmas |
 |---|---|---|
 | Moderator Configuration (resource, format, consistency) | `Moderator_Config` (one config per Moderator, same for all Clients) | privacy (consistency assumed) |
-| Spend Challenge; Spend Context {#spend-context} | `RP_SpendChallenge`: `rmac(<'spend', M, '2', '1', n, o>, k)`; flags FIX_SPEND_NONCE, FIX_ORIGIN; `RP_Setup` / `SHARED_RP_KEY` | S8, S9 |
+| Spend Challenge; Spend Context {#spend-context} | `RP_SpendChallenge`: `rmac(<'spend', M, '2', '1', n, o>, k)` (nonce n and RP origin o are in the draft since 006b9ee, so FIX_SPEND_NONCE and FIX_ORIGIN are on by default and are no-ops); `RP_Setup` / `SHARED_RP_KEY` | S8, S9 |
 | Issuance | `Client_Redeem`, `Moderator_RedeemIssue`, `Client_IssueFinalize` (`bcom`, `bmac`, `cred`) | S3a, S3b, H2 |
 | Presentation | `Client_Present`, `Moderator_Present_ImmediateUpdate`, `Moderator_Present_Deferred` (`zkPres`, `verPres`, nullifier store `Unique(<'cnf', M, k>)`) | S4, S5, S6, S7 |
 | Receipts {#receipts} | receipt `<nfk(k), rmac(<sc, nfk(k), o>, kRM)>`; `RP_AcceptReceipt`; `Client_GotReceipt_*` | S7, S8, S9 |
@@ -63,7 +63,7 @@ Same as the EC-IHAT rows above (`-DECIHAT` in the privacy model).
 
 - `draft-authors-mole-vole-act.md`: the VOLE-ACT credential. The model uses the EC-ACT abstraction (`zkPres`). A change to what a spend proof binds (for example challenge_digest) should be checked against `zkPres`'s arguments.
 - `draft-schlesinger-mole-ec-act.md`: EC-ACT details behind `bmac`/`cred`/`zkPres`.
-- `draft-jms-mole-http-transport.md`: the other HTTP binding (WWW-Authenticate: Mole). Relevant to spend_context and receipt transport.
+- `draft-jms-mole-http-transport.md` and `draft-jms-mole-protocols.md`: removed from the drafts at 9883a70 (superseded); the EC-IHAT / EC-ACT rows above keep their model mapping but no longer have a draft section behind them in the drafts repo (see `draft-ladd-mole-ec-ihat.md`, `draft-schlesinger-mole-ec-act.md`). Formerly the other HTTP binding (WWW-Authenticate: Mole). Relevant to spend_context and receipt transport.
 - `draft-jms-mole-architecture.md`: goals and threat model behind the lemma list and the privacy adversary.
 
 ## Modeling choices to keep in mind
